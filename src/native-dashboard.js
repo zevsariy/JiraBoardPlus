@@ -80,8 +80,8 @@
   handle.addEventListener('pointermove',drag.move);handle.addEventListener('pointerup',drag.up);handle.addEventListener('pointercancel',drag.cancel);window.addEventListener('keydown',drag.escape,true);
  }
  function render(){
-  if(!host){host=el('div');host.dataset.jbpDashboardControl='';host.id='jbp-native-dashboard';root=shadow(host);}
-  const area=document.querySelector('#dashboard-content');if(area&&host.nextSibling!==area)area.before(host);if(!host.isConnected)return;
+  if(!host){host=el('div');host.dataset.jbpDashboardControl='';host.id='jbp-native-dashboard';root=shadow(host);globalThis.JbpCompactPanel?.mount(root,'Раскладка дашборда');}
+  const area=document.querySelector('#dashboard')||document.querySelector('#dashboard-content');if(area&&host.nextSibling!==area)area.before(host);if(!host.isConnected)return;
   const focused=root.activeElement,focusText=focused?.textContent,focusId=focused?.closest('li')?.dataset.id||'';
   root.querySelector('.bar')?.remove();const bar=el('section');bar.className='bar';bar.setAttribute('aria-label','Личная раскладка Jira');bar.append(el('strong','JBP · Личная раскладка'));
   if(!account||!dashboard)bar.append(el('p','Нужны пользователь Jira и стабильный ID дашборда. Раскладка не изменена.'));

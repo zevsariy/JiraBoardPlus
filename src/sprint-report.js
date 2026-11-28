@@ -14,7 +14,7 @@
     dispose?.();host?.remove();restore();dispose=null;host=null;active='';if(!id)return;
     const header=document.querySelector('#ghx-report-head, .ghx-report-head, #ghx-chart-selector');
     if(!header)return;active=signature;host=document.createElement('div');host.dataset.jbpSprint='';host.style.cssText='margin:12px 0;clear:both';header.after(host);
-    const root=host.attachShadow({mode:'open'});dispose=JbpSprint.mount(root,{boardId:board,sprintId:sprint,context:document.querySelector('meta[name="ajs-context-path"]')?.content||'',onFilter:filter,features:{export:prefs.sprintExport!==false,assignee:prefs.sprintAssignee!==false,metrics:prefs.sprintMetrics!==false,health:prefs.sprintHealth!==false}});
+    const root=host.attachShadow({mode:'open'});dispose=JbpSprint.mount(root,{boardId:board,sprintId:sprint,context:document.querySelector('meta[name="ajs-context-path"]')?.content||'',onFilter:filter,features:{export:prefs.sprintExport!==false,assignee:prefs.sprintAssignee!==false,metrics:prefs.sprintMetrics!==false,health:prefs.sprintHealth!==false}});globalThis.JbpCompactPanel?.mount(root,'Инструменты спринта');
   }
   chrome.runtime.onMessage.addListener(m=>{if(m.type==='boardPrefsChanged'){prefs=m.prefs;sync();}});
   chrome.runtime.sendMessage({type:'boardPrefsGet'}).then(r=>{if(r?.ok){prefs=r.data;sync();}}).catch(()=>{});
