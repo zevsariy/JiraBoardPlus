@@ -8,7 +8,7 @@ globalThis.JbpAnalytics=(()=>{
  function metric(input){
   if(!input||typeof input.name!=='string'||!input.name.trim()||input.name.length>80)throw Error('Название метрики: от 1 до 80 символов.');
   const m={id:String(input.id||''),name:input.name.trim(),start:ids(input.start||[]),end:ids(input.end||[]),created:input.created===true,rule:input.rule||'final',measure:input.measure||'elapsed',counted:ids(input.counted||[]),excluded:ids(input.excluded||[]),types:input.types||[],sle:Number(input.sle??0)};
-  if(!/^[\w-]{1,80}$/.test(m.id)||m.id.startsWith('hist-')||['process-map','bug-relations','cross-statistics','throughput','aging','cfd','wip','velocity','plan','burnup','burndown'].includes(m.id))throw Error('Некорректный идентификатор метрики.');
+  if(!/^[\w-]{1,80}$/.test(m.id)||m.id.startsWith('hist-')||['process-map','type-comparison','bug-relations','cross-statistics','throughput','aging','cfd','wip','velocity','plan','burnup','burndown'].includes(m.id))throw Error('Некорректный идентификатор метрики.');
   if(!m.created&&!m.start.length||!m.end.length)throw Error('Выберите хотя бы один начальный и конечный статус.');
   if(m.start.some(id=>m.end.includes(id)))throw Error('Начальные и конечные статусы не должны совпадать.');
   if(!['final','first','each'].includes(m.rule)||!['elapsed','statuses'].includes(m.measure))throw Error('Выберите правило возвратов и способ расчёта.');
@@ -43,43 +43,50 @@ globalThis.JbpAnalytics=(()=>{
   const columns=[...columnGroups.values()].sort((a,b)=>a.label.localeCompare(b.label)||a.id.localeCompare(b.id)),table=[...rowGroups.values()].sort((a,b)=>a.label.localeCompare(b.label)||a.id.localeCompare(b.id)).map(row=>{const rowCells=columns.map(col=>summarizeCell(cells.get(JSON.stringify([row.id,col.id]))||[]));return {...row,cells:rowCells,total:summarizeCell(rowCells.flatMap(c=>c.items))};});
   return {config,columns,rows:table,totals:columns.map((_,i)=>summarizeCell(table.flatMap(r=>r.cells[i].items))),total:summarizeCell(selected),excluded:eligible.length-selected.length,metric:result?.metric?.name||'Основной процесс'};
  }
- function bugConfig(input={}){
-  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Некорректная настройка связей задач.');
-  const c={bugTypes:input.bugTypes??['Bug'],targetTypes:input.targetTypes??['Feature','Epic'],links:input.links??[],parents:input.parents??true,parentField:input.parentField??'',scope:input.scope??'all',targetKey:input.targetKey??''};
-  for(const list of [c.bugTypes,c.targetTypes,c.links])if(!Array.isArray(list)||list.length>50||list.some(x=>typeof x!=='string'||!x.trim()||x.length>200))throw Error('Укажите до 50 типов задач или связей.');
-  if(!c.bugTypes.length||!c.targetTypes.length||c.bugTypes.some(t=>c.targetTypes.includes(t))||typeof c.targetKey!=='string'||c.targetKey.length>100||c.targetKey&&!/^[A-Z][A-Z0-9_]*-\d+$/i.test(c.targetKey)||typeof c.parents!=='boolean'||!['all','created'].includes(c.scope)||typeof c.parentField!=='string'||c.parentField.length>80||c.parentField&&!/^customfield_\d+$/.test(c.parentField))throw Error('Выберите разные типы учитываемых и целевых задач; поле родителя — ID customfield_12345 или пустое.');
-  return {...c,targetKey:c.targetKey.toUpperCase(),bugTypes:[...new Set(c.bugTypes)],targetTypes:[...new Set(c.targetTypes)],links:[...new Set(c.links)]};
+ function comparisonConfig(input={}){
+  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Некорректная настройка сравнения типов.');
+  const c={release:input.release??'',process:input.process??'lead',unit:input.unit??'days'};
+  if(typeof c.release!=='string'||c.release.length>250||c.release&&!/^(none|id:\d+|name:.+)$/.test(c.release)||!['lead','cycle'].includes(c.process)||!['hours','days'].includes(c.unit))throw Error('Выберите релиз, процесс и единицы времени.');
+  return c;
  }
- function bugRelations(allRows,selected,input,range,loadedField=''){
-  const config=bugConfig(input),key=v=>String(v||'').toUpperCase(),all=new Map(allRows.map(r=>[key(r.key),r])),bugs=[...new Map(selected.filter(r=>config.bugTypes.includes(r.type)&&(config.scope==='all'||Number.isFinite(r.created)&&r.created>=range.start&&r.created<range.end)).map(r=>[key(r.key),r])).values()],bugKeys=new Set(bugs.map(r=>key(r.key))),targets=new Map([...all].filter(([k,r])=>config.targetTypes.includes(r.type)&&(!config.targetKey||k===config.targetKey))),matches=new Map([...targets].map(([k])=>[k,new Map()])),incomplete=new Set(),reasons=new Map(),fieldPending=config.parents&&!!config.parentField&&config.parentField!==loadedField;
-  const add=(bug,target,reason)=>{if(!bugKeys.has(bug)||!targets.has(target)||bug===target)return;matches.get(target).set(bug,all.get(bug));const id=JSON.stringify([bug,target]);if(!reasons.has(id))reasons.set(id,new Set());reasons.get(id).add(reason);};
-  for(const bug of bugs){const bk=key(bug.key);if(!all.has(bk))continue;
-   if(config.parents){const visited=new Set(),walk=(r,path)=>{const rk=key(r.key);if(path.has(rk)||path.size>=50){incomplete.add(bk);return;}if(visited.has(rk))return;visited.add(rk);const next=new Set(path);next.add(rk);if(r.parentInvalid||!fieldPending&&config.parentField&&r.epicParentInvalid)incomplete.add(bk);const refs=[r.parentKey,...(!fieldPending&&config.parentField?[r.epicParentKey]:[])].filter(Boolean);for(const ref of refs){const pk=key(ref),parent=all.get(pk);if(!parent){incomplete.add(bk);continue;}add(bk,pk,'Родительская иерархия: '+[...next,pk].join(' → '));walk(parent,next);}};walk(bug,new Set());}
-  }
-  for(const [rk,r]of all)for(const link of r.relationLinks||[]){if(!config.links.includes(link.type))continue;const other=key(link.key);if(!all.has(other)){if(bugKeys.has(rk)||targets.has(rk))incomplete.add(rk);continue;}add(rk,other,link.label);add(other,rk,link.label);}
-  const summarize=items=>({items,total:items.length,open:items.filter(r=>!r.done).length,done:items.filter(r=>r.done).length,created:items.filter(r=>Number.isFinite(r.created)&&r.created>=range.start&&r.created<range.end).length});
-  const groups=[...targets].map(([tk,target])=>{const items=[...matches.get(tk).values()];return {target,...summarize(items),evidence:items.map(b=>({key:b.key,reasons:[...reasons.get(JSON.stringify([key(b.key),tk]))]}))};}).sort((a,b)=>b.total-a.total||a.target.key.localeCompare(b.target.key));
-  const matched=new Set(groups.flatMap(g=>g.items.map(r=>key(r.key))));return {config,groups,total:summarize(bugs.filter(r=>matched.has(key(r.key)))),unmatched:bugs.filter(r=>!matched.has(key(r.key))),incomplete:[...incomplete],fieldPending,selected:bugs.length};
+ function compareTypes(rows,input,cal,range,now,rules){
+  const config=comparisonConfig(input),c=calendar(cal),unique=[...new Map(rows.map(r=>[r.key,r])).values()],releaseUnknown=unique.filter(r=>r.releasesKnown!==true).length;
+  const eligible=unique.filter(r=>!config.release||r.releasesKnown===true&&(config.release==='none'?!r.releases.length:r.releases.some(v=>v.key===config.release)));
+  const end=String(rules.doneStatuses||'').split(',').filter(Boolean),start=String(rules.workStatuses||'').split(',').filter(Boolean);
+  if(!end.length)throw Error('Настройте конечные статусы для подсчёта завершённых задач.');
+  const m={id:'comparison-lead',name:'От создания до завершения',created:true,start:[],end,rule:'final',measure:'elapsed',counted:[],excluded:[],types:[],sle:0};
+  const closed=calculate(eligible,m,c,range,now),timed=config.process==='lead'?closed:start.length?calculate(eligible,{...m,id:'comparison-cycle',name:'Cycle Time',created:false,start},c,range,now):{samples:[]};
+  const measurements=new Map(timed.samples.map(r=>[r.key,r.value])),grouped=new Map();
+  for(const row of eligible){const id=row.typeId!=null?'id:'+row.typeId:'name:'+row.type;if(!grouped.has(id))grouped.set(id,{id,type:row.type,rows:[]});grouped.get(id).rows.push(row);}
+  const completions=new Map(closed.samples.map(r=>[r.key,r]));
+  const summarizeGroup=items=>{const completed=items.filter(r=>completions.has(r.key)),measured=completed.filter(r=>Number.isFinite(measurements.get(r.key))),values=measured.map(r=>measurements.get(r.key));return {completed:completed.length,n:values.length,mean:values.length?values.reduce((a,b)=>a+b,0)/values.length:null,...summarize(values),unknown:items.filter(r=>!r.visits).length,missingTime:completed.length-measured.length,items:completed,measured};};
+  const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3)),dayHours=c.mode==='business'?(minutes(c.end)-minutes(c.start))/60:24,divisor=config.unit==='hours'?1:dayHours;
+  return {config,groups:[...grouped.values()].map(g=>({id:g.id,type:g.type,...summarizeGroup(g.rows)})).sort((a,b)=>a.type.localeCompare(b.type)||a.id.localeCompare(b.id)),total:summarizeGroup(eligible),releaseUnknown,selected:eligible.length,divisor,unit:config.unit==='hours'?'ч':c.mode==='business'?`раб. дни (${dayHours} ч)`:'дни (24 ч)',process:config.process==='lead'?m.name:'Cycle Time',cycleUnavailable:config.process==='cycle'&&!start.length};
  }
- function bugSnapshot(report){
-  const counts=g=>({total:g.total,open:g.open,done:g.done,created:g.created,keys:g.items.map(r=>r.key)});
-  return {...report,total:counts(report.total),groups:report.groups.map(g=>({...counts(g),target:{key:g.target.key,summary:g.target.summary,type:g.target.type},evidence:g.evidence})),unmatched:report.unmatched.map(r=>r.key)};
+ function comparisonSnapshot(report){const {divisor,...rest}=report,project=g=>{const {items,measured,...stats}=g;for(const k of ['mean','median','p85','p95'])stats[k]=stats[k]==null?null:stats[k]/divisor;return {...stats,keys:items.map(r=>r.key),measuredKeys:measured.map(r=>r.key)};};return {...rest,total:project(report.total),groups:report.groups.map(project)};}
+
+ function migrateWidgets(value){
+  const result={...value},rename=id=>id==='bug-relations'?'type-comparison':id;
+  for(const k of ['hidden','order'])if(Array.isArray(result[k]))result[k]=[...new Set(result[k].map(rename))];
+  if(result.layout&&Object.hasOwn(result.layout,'bug-relations')){result.layout={...result.layout};if(!Object.hasOwn(result.layout,'type-comparison'))result.layout['type-comparison']=result.layout['bug-relations'];delete result.layout['bug-relations'];}
+  delete result.bugs;return result;
  }
  function profile(input){
+  if(input)input=migrateWidgets(input);
   if(!input||input.schema!==1||!Array.isArray(input.metrics)||!input.metrics.length||input.metrics.length>MAX_METRICS)throw Error('Профиль должен содержать от 1 до 20 метрик.');
   if(input.revision!=null&&(!Number.isSafeInteger(input.revision)||input.revision<1))throw Error('Некорректная версия профиля.');
   const metrics=input.metrics.map(metric);if(new Set(metrics.map(m=>m.id)).size!==metrics.length)throw Error('Идентификаторы метрик повторяются.');
-  const p={schema:1,revision:Number(input.revision)||1,template:input.template==='scrum'?'scrum':'kanban',calendar:calendar(input.calendar),metrics,primary:String(input.primary||metrics[0].id),hidden:input.hidden||[],order:input.order||[],views:input.views||[],statusRoles:input.statusRoles||{},layout:layout(input.layout),cross:crossConfig(input.cross),bugs:bugConfig(input.bugs)};
+  const p={schema:1,revision:Number(input.revision)||1,template:input.template==='scrum'?'scrum':'kanban',calendar:calendar(input.calendar),metrics,primary:String(input.primary||metrics[0].id),hidden:input.hidden||[],order:input.order||[],views:input.views||[],statusRoles:input.statusRoles||{},layout:layout(input.layout),cross:crossConfig(input.cross),comparison:comparisonConfig(input.comparison)};
   if(!p.statusRoles||typeof p.statusRoles!=='object'||Array.isArray(p.statusRoles)||Object.keys(p.statusRoles).length>200||Object.entries(p.statusRoles).some(([id,role])=>!/^\d+$/.test(id)||!['active','wait','unknown'].includes(role)))throw Error('Роли статусов: выберите активную работу, ожидание или не задано.');
   if(!metrics.some(m=>m.id===p.primary))throw Error('Основная метрика не найдена.');
   for(const list of [p.hidden,p.order])if(!Array.isArray(list)||list.length>60||list.some(x=>typeof x!=='string'||!/^[-\w]{1,100}$/.test(x)))throw Error('Некорректный список графиков.');
   if(!Array.isArray(p.views)||p.views.length>10||p.views.some(v=>!v||typeof v.name!=='string'||!v.name.trim()||v.name.length>60||!Array.isArray(v.hidden)||!Array.isArray(v.order)||[...v.hidden,...v.order].some(x=>typeof x!=='string'||!/^[-\w]{1,100}$/.test(x))||v.hidden.length>60||v.order.length>60))throw Error('Можно сохранить до 10 представлений с названием до 60 символов.');
-  p.views=p.views.map(v=>({...v,...(v.layout!==undefined?{layout:layout(v.layout)}:{}),...(v.cross!==undefined?{cross:crossConfig(v.cross)}:{}),...(v.bugs!==undefined?{bugs:bugConfig(v.bugs)}:{})}));
+  p.views=p.views.map(v=>({...migrateWidgets(v),...(v.layout!==undefined?{layout:layout(migrateWidgets(v).layout)}:{}),...(v.cross!==undefined?{cross:crossConfig(v.cross)}:{}),...(v.comparison!==undefined?{comparison:comparisonConfig(v.comparison)}:{})}));
   return p;
  }
  function template(mode,rules){
   const start=String(rules.workStatuses||'').split(',').filter(Boolean),end=String(rules.doneStatuses||'').split(',').filter(Boolean);
-  return {schema:1,revision:1,layout:{},cross:crossConfig(),bugs:bugConfig(),template:mode==='scrum'?'scrum':'kanban',calendar:calendar(),primary:'cycle',hidden:[],order:mode==='scrum'?['velocity','plan','burnup','burndown','cycle','process-map','throughput','aging','cfd','wip']:['cycle','process-map','throughput','aging','cfd','wip'],views:[],metrics:[{id:'cycle',name:'Cycle Time',start,end,created:false,rule:'final',measure:'elapsed',counted:[],excluded:[],types:[],sle:0},{id:'lead',name:'Lead Time',start:[],end,created:true,rule:'final',measure:'elapsed',counted:[],excluded:[],types:[],sle:0}].filter(m=>m.id==='cycle'||end.length)};
+  return {schema:1,revision:1,layout:{},cross:crossConfig(),comparison:comparisonConfig(),template:mode==='scrum'?'scrum':'kanban',calendar:calendar(),primary:'cycle',hidden:[],order:mode==='scrum'?['velocity','plan','burnup','burndown','cycle','process-map','throughput','aging','cfd','wip']:['cycle','process-map','throughput','aging','cfd','wip'],views:[],metrics:[{id:'cycle',name:'Cycle Time',start,end,created:false,rule:'final',measure:'elapsed',counted:[],excluded:[],types:[],sle:0},{id:'lead',name:'Lead Time',start:[],end,created:true,rule:'final',measure:'elapsed',counted:[],excluded:[],types:[],sle:0}].filter(m=>m.id==='cycle'||end.length)};
  }
  function intervals(visits,m,cutoff){
   if(!visits?.length)return {complete:[],active:null};
@@ -139,5 +146,5 @@ globalThis.JbpAnalytics=(()=>{
   for(const at of dates){let total=0,completed=0,unknown=0;const rows=[];for(const source of sources){const inSprint=member(source,at);if(inSprint==null){unknown++;continue;}if(!inSprint)continue;total++;rows.push(source.row);const visit=source.visits.filter(v=>v.from<=at).at(-1);if(!visit){unknown++;continue;}if(done.has(visit.status))completed++;}points.push({at,label:new Date(at).toISOString().slice(5,10),total:unknown?null:total,done:unknown?null:completed,remaining:unknown?null:total-completed,unknown,rows});}
   return points;
  }
- return {H,DAY,layout,crossConfig,cross,bugConfig,bugRelations,bugSnapshot,calendar,metric,profile,template,clock,intervals,summarize,calculate,history,histogram,sprintIds,sprintHistory};
+ return {H,DAY,layout,crossConfig,cross,comparisonConfig,compareTypes,comparisonSnapshot,calendar,metric,profile,template,clock,intervals,summarize,calculate,history,histogram,sprintIds,sprintHistory};
 })();

@@ -32,4 +32,4 @@ body[data-ui-page=metrics] main>section.settings{padding:16px 20px}.metrics-conn
 
 .analytics-workspace form.analytics-cross-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:12px;align-items:end}.analytics-cross-controls label{display:flex;flex-direction:column;gap:5px;min-width:0}.analytics-cross-controls select{max-width:100%;width:100%;min-width:0}.analytics-cross-controls p{grid-column:1/-1}.analytics-cross-scroll{overflow:auto;max-height:560px}.analytics-cross-scroll table{width:100%;border-collapse:collapse}.analytics-cross-scroll caption{text-align:left;padding:8px}.analytics-cross-scroll td,.analytics-cross-scroll th{min-width:64px;padding:8px;text-align:left;white-space:normal;overflow-wrap:anywhere}.analytics-cross-scroll button{padding:4px 8px;min-height:32px}
 
-.analytics-bugs-error{color:var(--ui-error,#a42b20);overflow-wrap:anywhere}
+.analytics-comparison-error{color:var(--ui-error,#a42b20);overflow-wrap:anywhere}
