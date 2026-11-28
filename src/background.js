@@ -1,5 +1,6 @@
 importScripts('runtime-messages.js');
 importScripts('composer-core.js', 'composer-store.js');
+importScripts('issue-assistant-core.js','issue-assistant-worker.js');
 importScripts('attention-core.js', 'attention-worker.js');
 importScripts('board-workspace-core.js', 'board-workspace-store.js');
 importScripts('quick-navigation-core.js','quick-navigation-worker.js');
@@ -40,7 +41,7 @@ async function syncContent(){
   if(permitted)await chrome.scripting.registerContentScripts([{id:'jbp-jira',matches,js:CONTENT_FILES,runAt:'document_idle',persistAcrossSessions:true}]);
 }
 async function syncComposer(base,permitted){
-  const id='jbp-composer',matches=permitted?[base+'/*']:[],js=['src/runtime-messages.js','src/composer.js','src/attention-content.js','src/quick-navigation-core.js','src/quick-navigation.js'];
+  const id='jbp-composer',matches=permitted?[base+'/*']:[],js=['src/runtime-messages.js','src/composer-core.js','src/composer.js','src/attention-content.js','src/quick-navigation-core.js','src/quick-navigation.js','src/issue-assistant-core.js','src/issue-assistant.js'];
   const old=await chrome.scripting.getRegisteredContentScripts({ids:[id]});
   if(old.length&&JSON.stringify(old[0].matches)===JSON.stringify(matches)&&JSON.stringify(old[0].js)===JSON.stringify(js))return;
   if(old.length)await chrome.scripting.unregisterContentScripts({ids:[id]});
@@ -298,6 +299,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       .then(data=>reply({ok:true,data}),error=>reply({ok:false,error:error.message}));
     return true;
   }
+  if(message.type==='issueAssistant'){(async()=>JbpIssueAssistantWorker.handle(message,sender,JbpConnection.from(await read()).baseUrl,fn=>globalThis.JbpStorage?JbpStorage.transaction(fn):serial(()=>fn(chrome.storage.local))))().then(data=>reply({ok:true,data}),e=>reply({ok:false,error:e.message}));return true;}
   if (message.type === 'composer') {
     (async()=>JbpComposerStore.handle(message,sender,JbpConnection.from(await read()).baseUrl,
       fn=>globalThis.JbpStorage?JbpStorage.transaction(fn):serial(()=>fn(chrome.storage.local))))()

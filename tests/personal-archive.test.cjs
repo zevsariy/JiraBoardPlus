@@ -48,3 +48,10 @@ test('expired and replayed previews cannot write; unrelated settings changes sur
  const h=harness(),row={kind:'draft',account,value:{...draft,text:'Imported'}};let p=await h.call({op:'inspect',archive:archive([row])});h.session()['jbpPersonalPreview:client'].at=Date.now()-1800001;await assert.rejects(h.call({op:'apply',token:p.token,selected:[{id:'0',action:'replace'}]}),/устарел/);
  p=await h.call({op:'inspect',archive:archive([row])});h.all().jbpBoardPrefs.daily=false;chrome.storage.session.remove=async()=>{throw Error('Session cleanup failed');};await h.call({op:'apply',token:p.token,selected:[{id:'0',action:'replace'}]});assert.equal(h.all().jbpBoardPrefs.daily,false);const before=structuredClone(h.all());await assert.rejects(h.call({op:'apply',token:p.token,selected:[{id:'0',action:'replace'}]}),/уже применена/);assert.deepEqual(h.all(),before);
 });
+
+test('scoped templates round-trip criteria and variables, distinguish names across projects and undo',async()=>{
+ const h=harness(),scoped={...template,id:'scoped',project:'D',issueType:'Task',criteria:'Acceptance',description:'{{Goal}}'};
+ const p=await h.call({op:'inspect',archive:archive([{kind:'template',account,value:scoped}])});assert.equal(p.rows[0].status,'new');await h.call({op:'apply',token:p.token,selected:[{id:'0',action:'add'}]});
+ const out=await h.call({op:'export',accounts:[account],kinds:['template'],includeTexts:true});const value=out.records.find(r=>r.value.id==='scoped').value;assert.equal(value.criteria,'Acceptance');assert.equal(value.description,'{{Goal}}');assert.equal(value.project,'D');
+ const u=await h.call({op:'undoInspect'});await h.call({op:'apply',token:u.token,selected:[{id:u.rows[0].id,action:'undo'}]});assert.equal(h.all()[ck].templates.length,1);assert.deepEqual(h.all().jbpBoardPrefs,{daily:true});
+});

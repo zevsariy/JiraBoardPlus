@@ -51,7 +51,7 @@ globalThis.JbpPersonalArchive = (() => {
   const records=archive.records.map(normalize),ids=new Set();for(const r of records){const key=identity(r);if(ids.has(key))throw Error('Повторяющиеся записи в архиве.');ids.add(key);}return records;
  }
  function target(r,all,base){const key=storageKey(base,r),s=all[key];if(['board','navigation'].includes(r.kind))return {key,before:s};const list=r.kind==='attention'?s?.items:r.kind==='draft'?s?.drafts:s?.templates;
-  const before=(list||[]).find(v=>r.kind==='attention'?v.key===r.value.key:v.id===r.value.id)|| (list||[]).find(v=>r.kind==='template'?v.name.trim().toLocaleLowerCase()===r.value.name.trim().toLocaleLowerCase():r.kind==='draft'&&v.context===r.value.context&&v.field===r.value.field&&v.text===r.value.text&&v.original===r.value.original);
+  const before=(list||[]).find(v=>r.kind==='attention'?v.key===r.value.key:v.id===r.value.id)|| (list||[]).find(v=>r.kind==='template'?v.name.trim().toLocaleLowerCase()===r.value.name.trim().toLocaleLowerCase()&&(v.project||'')===(r.value.project||'')&&(v.issueType||'')===(r.value.issueType||''):r.kind==='draft'&&v.context===r.value.context&&v.field===r.value.field&&v.text===r.value.text&&v.original===r.value.original);
   return {key,before};
  }
  function candidate(r,before){const value={...before,...r.value,revision:['board','navigation'].includes(r.kind)?(before?.revision||0)+1:Math.max(before?.revision||0,r.value.revision||0)+1};if(r.kind==='attention'){
