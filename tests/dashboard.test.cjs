@@ -42,3 +42,9 @@ test('P50/70/80/85 use nearest rank, keep median separate and export chosen spri
 });
 
 test('display preserves short nonzero durations and distinguishes missing data',()=>{assert.equal(D.formatNumber(0.021),'0,02');assert.equal(D.formatNumber(0.001),'<0,01');assert.equal(D.formatNumber(0),'0');assert.equal(D.formatNumber(null),'—');assert.equal(D.formatNumber(NaN),'—');});
+test('relationship fields are projected from the same paged search without additional requests',async()=>{
+ const calls=[],x=issue('D-1');x.fields.parent={key:'D-2'};x.fields.customfield_42='D-3';x.fields.issuelinks=[{type:{id:'7',name:'relates'},outwardIssue:{key:'D-4'}}];
+ const client={get:async path=>{calls.push(path);if(path.includes('configuration'))return{filter:{id:99}};if(path==='api/2/status')return statuses;const fields=new URL('https://test/'+path).searchParams.get('fields').split(',');assert.ok(fields.includes('parent'));assert.ok(fields.includes('customfield_42'));assert.equal(fields.filter(f=>f==='customfield_42').length,1);return{startAt:0,total:1,issues:[x]};}};
+ const data=await D.load(client,{id:1},{...prefs,relationParentField:'customfield_42'},range);assert.equal(calls.length,3);assert.equal(data.relationParentField,'customfield_42');assert.equal(data.rows[0].parentKey,'D-2');assert.equal(data.rows[0].epicParentKey,'D-3');assert.deepEqual(data.rows[0].relationLinks,[{key:'D-4',type:'id:7',label:'relates'}]);
+ x.fields.customfield_42={id:'123'};assert.equal(D.rows([x],statuses,{...prefs,relationParentField:'customfield_42'},range,now)[0].epicParentInvalid,true);
+});
