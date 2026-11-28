@@ -44,10 +44,10 @@ globalThis.JbpAnalytics=(()=>{
   return {config,columns,rows:table,totals:columns.map((_,i)=>summarizeCell(table.flatMap(r=>r.cells[i].items))),total:summarizeCell(selected),excluded:eligible.length-selected.length,metric:result?.metric?.name||'Основной процесс'};
  }
  function bugConfig(input={}){
-  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Некорректная настройка связей багов.');
+  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Некорректная настройка связей задач.');
   const c={bugTypes:input.bugTypes??['Bug'],targetTypes:input.targetTypes??['Feature','Epic'],links:input.links??[],parents:input.parents??true,parentField:input.parentField??'',scope:input.scope??'all',targetKey:input.targetKey??''};
   for(const list of [c.bugTypes,c.targetTypes,c.links])if(!Array.isArray(list)||list.length>50||list.some(x=>typeof x!=='string'||!x.trim()||x.length>200))throw Error('Укажите до 50 типов задач или связей.');
-  if(!c.bugTypes.length||!c.targetTypes.length||c.bugTypes.some(t=>c.targetTypes.includes(t))||typeof c.targetKey!=='string'||c.targetKey.length>100||c.targetKey&&!/^[A-Z][A-Z0-9_]*-\d+$/i.test(c.targetKey)||typeof c.parents!=='boolean'||!['all','created'].includes(c.scope)||typeof c.parentField!=='string'||c.parentField.length>80||c.parentField&&!/^customfield_\d+$/.test(c.parentField))throw Error('Выберите разные типы багов и родителей; поле Epic Link — ID customfield_12345 или пустое.');
+  if(!c.bugTypes.length||!c.targetTypes.length||c.bugTypes.some(t=>c.targetTypes.includes(t))||typeof c.targetKey!=='string'||c.targetKey.length>100||c.targetKey&&!/^[A-Z][A-Z0-9_]*-\d+$/i.test(c.targetKey)||typeof c.parents!=='boolean'||!['all','created'].includes(c.scope)||typeof c.parentField!=='string'||c.parentField.length>80||c.parentField&&!/^customfield_\d+$/.test(c.parentField))throw Error('Выберите разные типы учитываемых и целевых задач; поле родителя — ID customfield_12345 или пустое.');
   return {...c,targetKey:c.targetKey.toUpperCase(),bugTypes:[...new Set(c.bugTypes)],targetTypes:[...new Set(c.targetTypes)],links:[...new Set(c.links)]};
  }
  function bugRelations(allRows,selected,input,range,loadedField=''){
