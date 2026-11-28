@@ -12,9 +12,9 @@ function fixture(){
 
 test('native dashboard layout archive restores with fresh revision and preserves every unrelated setting',async()=>{
  const f=fixture(),key='jbpNativeDashboard:'+encodeURIComponent(root)+':alice:7',C=f.c.JbpNativeDashboard;
- const original={...C.profile(),revision:4,enabled:true,items:[{id:'11',width:12,newRow:false},{id:'12',width:4,newRow:true}]};f.state[key]=original;
+ const original={...C.profile(),revision:4,enabled:true,items:[{id:'11',columns:5,width:2,newRow:false},{id:'12',columns:5,width:3,newRow:true}]};f.state[key]=original;
  const archive=f.c.JbpRestore.exportSettings(f.state);assert.equal(archive.data[key].items[1].newRow,true);
- f.state[key]={...original,revision:8,enabled:false};const prefs=JSON.stringify(f.state.jbpBoardPrefs),plan=await f.call('inspect',{archive});await f.call('apply',{token:plan.token,selected:[key]});assert.equal(f.state[key].revision,9);assert.equal(f.state[key].enabled,true);assert.equal(JSON.stringify(f.state.jbpBoardPrefs),prefs);assert.equal(f.state.jbpAI.key,'secret');
+ f.state[key]={...original,revision:8,enabled:false};const prefs=JSON.stringify(f.state.jbpBoardPrefs),plan=await f.call('inspect',{archive});await f.call('apply',{token:plan.token,selected:[key]});assert.equal(f.state[key].revision,9);assert.equal(f.state[key].enabled,true);assert.equal(f.state[key].items[1].columns,5);assert.equal(f.state[key].items[1].width,3);assert.equal(JSON.stringify(f.state.jbpBoardPrefs),prefs);assert.equal(f.state.jbpAI.key,'secret');
  const rollback=await f.call('inspect',{archive:f.state.jbpRestoreBackup});await f.call('apply',{token:rollback.token,selected:[key]});assert.equal(f.state[key].enabled,false);assert.equal(f.state[key].revision,10);
  const foreign='jbpNativeDashboard:'+encodeURIComponent('https://other.example')+':alice:7';assert.deepEqual(Array.from((await f.call('inspect',{archive:f.archive({[foreign]:original})})).ignored),[foreign]);
  await assert.rejects(f.call('inspect',{archive:f.archive({[key]:{...original,items:[{id:'11',width:99,newRow:false}]}})}),/размеры/);

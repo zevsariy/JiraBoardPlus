@@ -12,7 +12,7 @@ test('geometry validates and reconciles missing/new gadgets without mutating ori
  const p={...C.profile(),enabled:true,items:[{id:'1',width:12,newRow:false},{id:'2',width:4,newRow:true}]},before=structuredClone(p);
  const next=C.reconcile(p,[{id:'1',width:6},{id:'3',width:4}]);assert.deepEqual(p,before);assert.deepEqual(next.items.map(x=>x.id),['1','2','3']);assert.equal(next.items[0].width,12);
  assert.deepEqual(C.move(next,'3','1').items.map(x=>x.id),['3','1','2']);assert.deepEqual(C.move(next,'1').items.map(x=>x.id),['2','3','1']);
- for(const bad of [{...p,items:[p.items[0],p.items[0]]},{...p,items:[{id:'1',width:5,newRow:false}]},{...p,items:[{id:'x',width:4,newRow:false}]},{...p,revision:-1}])assert.throws(()=>C.profile(bad));
+ for(const bad of [{...p,items:[p.items[0],p.items[0]]},{...p,items:[{id:'1',width:13,newRow:false}]},{...p,items:[{id:'x',width:4,newRow:false}]},{...p,revision:-1}])assert.throws(()=>C.profile(bad));
  assert.equal(C.profile({...p,secret:'discard'}).secret,undefined);
 });
 test('worker verifies live dashboard/account, serializes revisions and leaves unrelated settings intact',async()=>{
@@ -25,4 +25,18 @@ test('worker verifies live dashboard/account, serializes revisions and leaves un
  const before=JSON.stringify(data);fail=true;await assert.rejects(call({op:'set',revision:1,value}),/quota/);assert.equal(JSON.stringify(data),before);fail=false;
  live={...live,account:'bob'};await assert.rejects(call({}),/изменился/);live={url,account:'alice',dashboard:'8'};await assert.rejects(call({}),/изменился/);
  live={url,account:'alice',dashboard:'7'};for(const invalid of [{...sender,frameId:1},{...sender,url:'https://evil.example/secure/Dashboard.jspa'},{...sender,url:base+'/browse/X-1'}])await assert.rejects(JbpNativeDashboardStore.handle({op:'get',account:'alice',dashboard:'7'},invalid,base,tx));
+});
+
+test('legacy geometry upgrades in memory and row columns preserve independent rows and fractional placement',()=>{
+ const legacy={version:1,revision:7,enabled:true,items:[{id:'1',width:12,newRow:false},...[2,3,4].map(id=>({id:String(id),width:4,newRow:false})),{id:'5',width:8,newRow:false},{id:'6',width:4,newRow:false}]},original=structuredClone(legacy);
+ const migrated=C.profile(legacy);assert.equal(migrated.version,2);assert.equal(migrated.revision,7);assert.ok(migrated.items.every(x=>x.columns===12));assert.deepEqual(legacy,original);
+ assert.deepEqual(C.layout(migrated).rows.map(r=>r.items.map(x=>x.id)),[['1'],['2','3','4'],['5','6']]);
+ const fifths=C.setColumns(migrated,'5',5);assert.deepEqual(fifths.items.slice(0,4),migrated.items.slice(0,4));assert.deepEqual(fifths.items.slice(4).map(x=>x.width),[3,2]);assert.equal(C.layout(fifths).rows[2].columns,5);
+ const p={...C.profile(),items:[...Array.from({length:5},(_,i)=>({id:String(i+1),columns:5,width:1,newRow:false})),{id:'6',columns:5,width:2,newRow:true},{id:'7',columns:5,width:3,newRow:false},{id:'8',columns:7,width:7,newRow:false}]};
+ const l=C.layout(p);assert.deepEqual(l.rows.map(r=>r.items.length),[5,2,1]);assert.equal(l.tracks.reduce((a,b)=>a+b,0),1);assert.ok(l.tracks.length<48);
+ const narrower=C.setColumns(p,'1',3);assert.deepEqual(C.layout(narrower).rows.map(r=>r.columns),[3,3,5,7]);assert.deepEqual(narrower.items.slice(5),p.items.slice(5));
+ assert.equal(C.layout(p,['6','7']).rows.length,1);assert.deepEqual(C.move(p,'7','6').items.map(x=>x.id),['1','2','3','4','5','7','6','8']);
+ for(const columns of [0,13,1.5,'5'])assert.throws(()=>C.setColumns(p,'1',columns));
+ for(const item of [{id:'1',columns:5,width:6,newRow:false},{id:'1',columns:0,width:1,newRow:false}])assert.throws(()=>C.profile({...p,items:[item]}));
+ assert.throws(()=>C.profile({...legacy,items:[{id:'1',width:5,newRow:false}]}));
 });
