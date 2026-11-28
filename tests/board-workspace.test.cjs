@@ -1,6 +1,13 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 require('../src/board-workspace-core.js');require('../src/board-workspace-store.js');
 const C=globalThis.JbpBoardWorkspaceCore;
+test('compact board defaults migrate in memory and validate bounded stable column identities',()=>{
+ const old=C.empty();delete old.compact;const original=JSON.stringify(old);
+ assert.deepEqual(C.profile(old).compact,{enabled:false,collapsed:[]});assert.equal(JSON.stringify(old),original);
+ const compact={enabled:true,collapsed:['column:100','column:200']};assert.deepEqual(C.profile({...old,compact}).compact,compact);
+ for(const invalid of [{enabled:1,collapsed:[]},{enabled:true,collapsed:['column:1','column:1']},{enabled:true,collapsed:['.ghx-issue']},{enabled:true,collapsed:Array.from({length:101},(_,i)=>'column:'+i)}])assert.throws(()=>C.profile({...old,compact:invalid}));
+ assert.ok(C.diagnose('D-1',[{key:'D-1',nativeVisible:true,compactHidden:true}],{}).some(s=>s.includes('свёрнутой колонкой JBP')));
+});
 test('personal filters preserve unknown data and explain actual exclusions',()=>{
  assert.deepEqual(C.matches({key:'DEMO-1'},{team:'Alpha'}),{visible:true,reasons:[],unknown:['Команда']});
  assert.equal(C.matches({key:'DEMO-1',team:'beta'},{team:'Alpha'}).visible,false);

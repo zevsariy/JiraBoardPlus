@@ -6,6 +6,17 @@ const draft={id:'draft',context:'D-1',field:'comment',text:'Draft secret',origin
 function fixture(){const attention=JbpAttention.change({},{op:'pin',key:'D-1',values:{status:'Open'}},100,()=> 'issue');attention.items[0]={...attention.items[0],note:'Private note',remindAt:Date.now()+3600000,notifiedAt:null};return {jbpReportsV1:{baseUrl:base,queries:[{id:'keep'}]},jbpBoardPrefs:{daily:true},jbpAI:{apiKey:'SECRET'},[ck]:{templates:[template],drafts:[draft],future:'keep'},[ak]:attention,[bk]:{...JbpBoardWorkspaceCore.empty(),views:[{id:'view',name:'Mine',filters:{text:'D'}}],active:'view'}};}
 function harness(initial=fixture()){let all=structuredClone(initial),session={},fail=false,schedules=0;const local={get:async k=>structuredClone(k===null?all:Object.fromEntries((Array.isArray(k)?k:[k]).filter(k=>Object.hasOwn(all,k)).map(k=>[k,all[k]]))),set:async v=>{if(fail)throw Error('Quota');Object.assign(all,structuredClone(v));}};global.chrome={runtime:{id:'ext',getURL:p=>'chrome-extension://ext/'+p},storage:{local,session:{get:async k=>({[k]:structuredClone(session[k])}),set:async v=>Object.assign(session,structuredClone(v)),remove:async k=>{delete session[k];}}}};global.JbpConnection={from:v=>v||{}};global.JbpAttentionWorker={reindex:async()=>{},schedule:async()=>{schedules++;}};global.fetch=()=>{throw Error('No network allowed');};let chain=Promise.resolve();const tx=fn=>{const p=chain.catch(()=>{}).then(()=>fn({set:local.set}));chain=p;return p;};const sender={id:'ext',url:'chrome-extension://ext/personal-workspace.html',documentId:'doc'};const call=(m,s=sender)=>JbpPersonalArchiveWorker.handle({client:'client',...m},s,tx);return {call,all:()=>all,session:()=>session,fail:v=>{fail=v;},sender,schedules:()=>schedules};}
 function archive(records){return {schema:C.SCHEMA,base,records};}
+test('compact board settings survive archive preview, replacement and rollback',async()=>{
+ const h=harness(),before=structuredClone(h.all());
+ const exported=C.exportArchive(h.all(),base,[account],['board'],false);
+ exported.records[0].value.compact={enabled:true,collapsed:['column:20']};
+ const preview=await h.call({op:'inspect',archive:exported});assert.equal(preview.rows[0].status,'conflict');
+ await h.call({op:'apply',token:preview.token,selected:[{id:'0',action:'replace'}]});
+ assert.deepEqual(h.all()[bk].compact,{enabled:true,collapsed:['column:20']});
+ assert.deepEqual(h.all()[bk].context,before[bk].context);assert.deepEqual(h.all()[ak],before[ak]);assert.deepEqual(h.all().jbpBoardPrefs,before.jbpBoardPrefs);
+ assert.deepEqual(C.parse(C.exportArchive(h.all(),base,[account],['board'],false),base)[0].value.compact,h.all()[bk].compact);
+ const undone=C.undo(bk,before[bk],h.all()[bk],h.all()[bk]);assert.deepEqual(undone.compact,before[bk].compact);assert.ok(undone.revision>h.all()[bk].revision);
+});
 test('selective export excludes secrets/notes by default and requires explicit text inclusion',()=>{
  const all=fixture();const a=C.exportArchive(all,base,[account],['board','attention'],false);assert.equal(a.records.length,2);assert.equal(a.records.find(r=>r.kind==='attention').value.note,undefined);assert.ok(!JSON.stringify(a).includes('SECRET'));assert.ok(!JSON.stringify(a).includes('Private note'));
  assert.throws(()=>C.exportArchive(all,base,[account],['draft'],false),/явно/);const b=C.exportArchive(all,base,[account],C.kinds,true);assert.equal(b.records.length,4);assert.equal(C.parse(b,base).length,4);

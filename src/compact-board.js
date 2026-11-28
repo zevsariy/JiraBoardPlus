@@ -1,0 +1,72 @@
+/* Presentation only: retain Jira card/list nodes, listeners and native drop targets. */
+globalThis.JbpCompactBoard = (() => {
+  const cards = '.ghx-issue[data-issue-key],.ghx-issue-compact[data-issue-key]';
+  const columns = '.ghx-column[data-id],.ghx-column[data-column-id]';
+  function create(schedule) {
+    let held = false;
+    const style = document.createElement('style');
+    style.textContent = `
+      #ghx-pool[data-jbp-compact] .ghx-issue,
+      #ghx-pool[data-jbp-compact] .ghx-issue-compact{padding:5px 8px!important;margin-top:3px!important;margin-bottom:3px!important;min-height:0!important}
+      #ghx-pool[data-jbp-compact] .ghx-summary{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.3;max-height:2.6em}
+      #ghx-pool[data-jbp-compact] .ghx-extra-fields{margin-top:2px!important;padding-top:0!important}
+      #ghx-pool [data-jbp-folded-column]{min-height:84px!important}
+      #ghx-pool [data-jbp-folded-column] .ghx-issues{min-height:76px!important}
+      #ghx-pool [data-jbp-folded-column]::before{content:attr(data-jbp-folded-column);display:block;padding:10px 6px;font-size:12px;line-height:1.5;pointer-events:none;overflow-wrap:anywhere}
+      #ghx-pool [data-jbp-compact-hidden]:not(.ui-sortable-helper):not(.ghx-dragging){display:none!important}
+    `;
+    document.head.append(style);
+    // Native Jira may cache hit rectangles at drag start. Do not change geometry
+    // while a mouse/pointer or HTML drag is in progress, and never cancel events.
+    const start = e => { if (e.target.closest?.('#ghx-pool') && e.target.closest?.(cards)) held = true; };
+    const end = () => { if (held) { held = false; schedule(); } };
+    for (const type of ['pointerdown','mousedown','dragstart']) document.addEventListener(type,start,true);
+    for (const type of ['pointerup','pointercancel','mouseup','dragend','drop']) document.addEventListener(type,end,true);
+    addEventListener('blur',end);
+    function restoreFold() {
+      document.querySelectorAll('[data-jbp-compact-hidden]').forEach(n=>n.removeAttribute('data-jbp-compact-hidden'));
+      document.querySelectorAll('[data-jbp-folded-column]').forEach(n=>n.removeAttribute('data-jbp-folded-column'));
+    }
+    function clear() { restoreFold();document.querySelectorAll('[data-jbp-compact]').forEach(n=>n.removeAttribute('data-jbp-compact')); }
+    function scan(pool) {
+      const groups = new Map();
+      if (pool?.id !== 'ghx-pool') return [];
+      const headers = [...document.querySelectorAll('.ghx-column-headers .ghx-column')];
+      const id = n => n.getAttribute('data-column-id') || n.getAttribute('data-id') || '';
+      for (const node of pool.querySelectorAll(columns)) {
+        if (node.closest('.ghx-column-headers') || !/^[\w-]{1,100}$/.test(id(node))) continue;
+        const key = 'column:'+id(node);
+        const header = headers.find(h=>id(h)===id(node));
+        const title = (header?.querySelector('.ghx-column-title,.ghx-column-header-name,h2,h3')?.textContent || header?.getAttribute('title') || node.getAttribute('aria-label') || 'Колонка '+id(node)).trim();
+        if (!groups.has(key)) groups.set(key,{key,title,nodes:[],count:0});
+        groups.get(key).nodes.push(node);
+      }
+      return [...groups.values()];
+    }
+    function apply(pool, settings, records) {
+      if (held) return [];
+      const active = pool?.id === 'ghx-pool' && settings?.enabled;
+      document.querySelectorAll('[data-jbp-compact]').forEach(n=>{if(n!==pool||!active)n.removeAttribute('data-jbp-compact');});
+      if (active) pool.setAttribute('data-jbp-compact','');
+      const groups = scan(pool), byNode = new Map(records.map(r=>[r.card,r]));
+      for (const group of groups) {
+        const folded = active && settings.collapsed.includes(group.key);
+        for (const node of group.nodes) {
+          let count = 0;
+          for (const card of node.querySelectorAll(cards)) {
+            if (card.closest(columns)!==node) continue;
+            const row = byNode.get(card);
+            if (!row?.nativeVisible || card.hasAttribute('data-jbp-view-hidden')) continue;
+            count++;
+            if (folded) { card.setAttribute('data-jbp-compact-hidden','');row.compactHidden=true; }
+          }
+          group.count += count;
+          if (folded) node.setAttribute('data-jbp-folded-column',`Свёрнуто: ${count} · можно перетащить задачу сюда`);
+        }
+      }
+      return groups;
+    }
+    return {busy:()=>held,restoreFold,clear,apply};
+  }
+  return {create};
+})();

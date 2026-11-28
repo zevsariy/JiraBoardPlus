@@ -12,7 +12,7 @@
   style.textContent = '[data-jbp-view-hidden]{display:none!important}[data-jbp-workspace]{display:block;clear:both;margin:6px 10px}[data-jbp-context]{display:block;position:relative;z-index:3;padding:3px 7px;pointer-events:auto}';
   document.head.append(style);
   const el = (tag, text) => { const node = document.createElement(tag); if (text != null) node.textContent = text; return node; };
-  const css = ':host{font:13px/1.5 "Segoe UI",sans-serif;color:var(--ui-text,#172b4d)}*{box-sizing:border-box}.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px;border:1px solid var(--ui-line,#dfe1e6);background:var(--ui-surface,#fff)}button,input,select{font:inherit}button{cursor:pointer;padding:5px 9px}input,select{max-width:100%;min-width:0}label{display:flex;flex-direction:column;gap:4px}details{flex-basis:100%}summary{cursor:pointer}.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.hint{font-size:12px;color:var(--ui-muted,#5e6c84);margin:4px 0;overflow-wrap:anywhere}.count{flex:1 1 220px}dialog{width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--ui-line,#dfe1e6);padding:20px;background:var(--ui-surface,#fff);color:var(--ui-text,#172b4d)}dialog::backdrop{background:#091e4288}h2{margin-top:0;font-size:20px}dt{font-weight:600}dd{margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}.field{display:flex;align-items:center;gap:8px;margin:8px 0}.field label{flex:1;display:flex;flex-direction:row;align-items:center}a{color:var(--ui-primary,#0052cc)}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #4c9aff;outline-offset:2px}button:disabled{opacity:.6}@media(max-width:500px){.filters{grid-template-columns:1fr}.bar>label{width:100%}}';
+  const css = ':host{font:13px/1.5 "Segoe UI",sans-serif;color:var(--ui-text,#172b4d)}*{box-sizing:border-box}[hidden]{display:none!important}.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px;border:1px solid var(--ui-line,#dfe1e6);background:var(--ui-surface,#fff)}button,input,select{font:inherit}button{cursor:pointer;padding:5px 9px}input,select{max-width:100%;min-width:0}label{display:flex;flex-direction:column;gap:4px}details{flex-basis:100%}summary{cursor:pointer}.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.hint{font-size:12px;color:var(--ui-muted,#5e6c84);margin:4px 0;overflow-wrap:anywhere}.count{flex:1 1 220px}dialog{width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--ui-line,#dfe1e6);padding:20px;background:var(--ui-surface,#fff);color:var(--ui-text,#172b4d)}dialog::backdrop{background:#091e4288}h2{margin-top:0;font-size:20px}dt{font-weight:600}dd{margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}.field{display:flex;align-items:center;gap:8px;margin:8px 0}.field label{flex:1;display:flex;flex-direction:row;align-items:center}a{color:var(--ui-primary,#0052cc)}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #4c9aff;outline-offset:2px}button:disabled{opacity:.6}@media(max-width:500px){.filters{grid-template-columns:1fr}.bar>label{width:100%}}';
   function shadow(node) { const r = node.attachShadow({mode:'open'}), s = el('style',css); r.append(s); for(const type of ['keydown','keyup','keypress'])r.addEventListener(type,e=>e.stopPropagation()); globalThis.JbpUI?.mount(r,true); return r; }
   function button(text, action) { const b = el('button',text); b.type = 'button'; b.addEventListener('click',action); return b; }
   function label(text, input) { const l = el('label',text); l.append(input); return l; }
@@ -29,7 +29,7 @@
   }
   function restoreCards() { document.querySelectorAll('[data-jbp-view-hidden]').forEach(n => n.removeAttribute('data-jbp-view-hidden')); }
   function close() { if (!modal) return; const m = modal; modal = null; m.dialog.close(); m.host.remove(); if (m.opener?.isConnected) m.opener.focus(); }
-  function cleanup() { contextGeneration++;restoreCards(); document.querySelectorAll('[data-jbp-context]').forEach(n=>n.remove()); host?.remove(); host=root=null; close(); records=[]; }
+  function cleanup() { contextGeneration++;compact?.clear();restoreCards(); document.querySelectorAll('[data-jbp-context]').forEach(n=>n.remove()); host?.remove(); host=root=null; close(); records=[]; }
   function dialog(title, opener) {
     close(); const h = el('div'); h.dataset.jbpWorkspaceDialog=''; const r = shadow(h), d = el('dialog');
     const heading = el('h2',title); heading.id='title'; d.setAttribute('aria-labelledby','title'); d.append(heading); r.append(d); document.body.append(h);
@@ -69,18 +69,46 @@
     d.append(el('p','Данные карточки и существующего кэша JBP. Дополнительных запросов нет.'),el('p',row.at?'Кэш получен: '+new Date(row.at).toLocaleString():'Используется только информация на доске.'));
     if(row.error)d.append(el('p','Обновление кэша не удалось: '+row.error)); showDialog(d);
   }
+  const compact = globalThis.JbpCompactBoard?.create(schedule);
   function drawCards() {
-    if(!pool||document.hidden)return;
-    restoreCards();
+    if(!pool||document.hidden||compact?.busy())return;
+    compact?.restoreFold();restoreCards();
     records=[...pool.querySelectorAll(selector)].filter(n=>C.keyPattern.test(n.dataset.issueKey)).map(observeCard);
     let hidden=0,unknown=0,available=0;
     for(const row of records){
       if(row.nativeVisible){available++;const result=C.matches(row,filter);if(!result.visible){row.card.setAttribute('data-jbp-view-hidden','');hidden++;}else if(result.unknown.length)unknown++;}
     }
+    const compactColumns=compact?.apply(pool,state.compact,records)||[];
+    compactControls(compactColumns);
     void renderContexts(records);
-    text(root?.querySelector('.count'),`Карточек: ${available-hidden} из ${available} · скрыто личным фильтром: ${hidden}${unknown?' · оставлено с неизвестными полями: '+unknown:''}`);
+    text(root?.querySelector('.count'),`Карточек: ${available-hidden-records.filter(r=>r.compactHidden).length} из ${available} · свёрнуто: ${records.filter(r=>r.compactHidden).length} · скрыто личным фильтром: ${hidden}${unknown?' · оставлено с неизвестными полями: '+unknown:''}`);
     if(root){root.querySelector('[data-reset]').disabled=!Object.values(filter).some(Boolean);text(root.querySelector('[data-applied]'),'Применено: '+(Object.entries(filter).filter(([,v])=>v).map(([k,v])=>(C.fields[k]||'Поиск')+': '+({__empty:'не заполнено',overdue:'просрочено (UTC)',none:'нет срока',set:'есть срок'}[v]||v)).join(' · ')||'все доступные карточки'));}
     updateOptions();
+  }
+  function compactControls(columns) {
+    if(!root)return;
+    const toggle=root.querySelector('[data-compact-toggle]'),list=root.querySelector('[data-compact-columns]');
+    if(!toggle||!list)return;
+    const active=pool?.id==='ghx-pool'&&!!compact;
+    toggle.hidden=!active;list.hidden=!active||!state.compact.enabled;
+    toggle.setAttribute('aria-pressed',String(state.compact.enabled));
+    toggle.disabled=loading||saving||!account;
+    text(toggle,state.compact.enabled?'Обычный вид':'Компактный список');
+    const signature=JSON.stringify([columns.map(c=>[c.key,c.title,c.count]),state.compact.collapsed,loading,saving]);
+    if(list.dataset.signature===signature)return;
+    const focused=root.activeElement?.dataset.compactColumn;
+    list.dataset.signature=signature;list.replaceChildren();
+    if(!columns.length)list.append(el('span','Сворачивание недоступно: Jira не сообщила идентификаторы колонок в разметке.'));
+    for(const column of columns){
+      const folded=state.compact.collapsed.includes(column.key);
+      const b=button(`${folded?'Развернуть':'Свернуть'}: ${column.title} (${column.count})`,action(async()=>{
+        const collapsed=state.compact.collapsed.includes(column.key)?state.compact.collapsed.filter(k=>k!==column.key):[...state.compact.collapsed,column.key];
+        if(await save({...state,compact:{...state.compact,collapsed}}))drawCards();
+      }));
+      b.dataset.compactColumn=column.key;
+      b.setAttribute('aria-label',`${folded?'Развернуть':'Свернуть'} колонку ${column.title}`);
+      b.setAttribute('aria-expanded',String(!folded));b.disabled=loading||saving||!account;list.append(b);if(focused===column.key)b.focus({preventScroll:true});
+    }
   }
   async function renderContexts(rows) {
     const token=++contextGeneration;
@@ -118,7 +146,7 @@
     if(!account)throw Error('Jira не сообщила пользователя. Сохранение недоступно; локальный фильтр работает до закрытия вкладки.');
     saving=true;const token=generation;
     try{const result=await send('set',C.profile({...next,revision:state.revision}));if(token!==generation)return false;state=result;viewOptions();status('Сохранено для этой доски и пользователя.');return true;}
-    finally{if(token===generation)saving=false;}
+    finally{if(token===generation){saving=false;schedule();}}
   }
   const action=fn=>async()=>{try{await fn();}catch(e){status(e.message);}};
   async function reload(){
@@ -148,6 +176,8 @@
     const views=el('select');views.dataset.views='';views.onchange=()=>{state={...state,active:views.value};root.querySelector('[data-delete]').disabled=!views.value;const v=state.views.find(v=>v.id===views.value);filter=C.filters(v?.filters);inputs();drawCards();status('Представление применено в этой вкладке.');};bar.append(label('Представление',views));
     const resetButton=button('Сбросить фильтр',reset);resetButton.dataset.reset='';bar.append(resetButton);
     const diag=button('Почему задачи нет?',()=>diagnosis(diag)), setup=button('Контекст карточек',()=>configure(setup));bar.append(diag,setup);
+    const compactToggle=button('Компактный список',action(async()=>{if(await save({...state,compact:{...state.compact,enabled:!state.compact.enabled}}))drawCards();}));compactToggle.dataset.compactToggle='';bar.append(compactToggle);
+    const compactColumns=el('div');compactColumns.dataset.compactColumns='';compactColumns.className='actions';compactColumns.style.flexBasis='100%';bar.append(compactColumns);
     const count=el('span');count.className='count';count.setAttribute('role','status');bar.append(count);
     const details=el('details');details.append(el('summary','Фильтры и сохранение представления'));const form=el('div');form.className='filters';
     for(const key of ['text','status','assignee','type','team','parent','due']){
@@ -186,7 +216,7 @@
       if(m.target.closest?.(pools))return nodes.some(n=>n.nodeType===3||n.nodeType===1&&!n.matches(owned));
       return nodes.some(n=>n.nodeType===1&&(n.matches(pools)||n.querySelector(pools)));
     }))schedule();
-  }).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden','data-issue-key','data-field-id','title','id','content']});
+  }).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden','data-issue-key','data-id','data-column-id','data-field-id','title','id','content']});
   let lastURL=location.href;
   chrome.runtime.onMessage.addListener(m=>{if(m.type==='boardPrefsChanged'){prefs=JbpBoard.validate(m.prefs);schedule();}});
   void (async()=>{try{const r=await chrome.runtime.sendMessage({type:'boardPrefsGet'});if(r?.ok)prefs=JbpBoard.validate(r.data);}catch{}refresh();})();
