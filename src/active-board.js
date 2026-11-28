@@ -2,7 +2,7 @@
   if(location.protocol!=='https:')return;
   // Do not start observers, timers or messaging on Plans and unrelated Jira pages.
   if (!location.pathname.endsWith('/secure/RapidBoard.jspa')) return;
-  const responseTimes=new WeakMap();
+  const responseTimes=new WeakMap(),calendarRows=new WeakMap();
   const B=JbpBoard,keyPattern=/^[A-Z][A-Z0-9_]*-\d+$/;
   const context=document.querySelector('meta[name="ajs-context-path"]')?.content||'';
   if(context&&!/^\/[\w/-]*$/.test(context))return;
@@ -95,17 +95,17 @@
 
   function cardFieldsEnabled(p=prefs){return planning()?p.cardFieldsBacklog:p.cardFieldsBoard;}
   function parentEnabled(p=prefs){return planning()?p.parentBacklog:p.parentBoard;}
-  function fetchKey(p){return JSON.stringify([controlRules,cardFieldsEnabled(p),p.cardFields,p.cardFieldsSource,parentEnabled(p),p.parentTypes,p.epicLinkField,p.componentLinkField,p.epicFields,p.componentFields,p.build,p.buildField,p.buildStatusNames,p.blockedStatusNames,p.unblockingStatusNames,p.daily,p.dueDateField,p.staleDays,p.flagged,p.doneStatusNames,p.doneCategory,p.age,p.source,p.calendar,p.timeMode]);}
+  function fetchKey(p){return JSON.stringify([controlRules,cardFieldsEnabled(p),p.cardFields,p.cardFieldsSource,parentEnabled(p),p.parentTypes,p.epicLinkField,p.componentLinkField,p.epicFields,p.componentFields,p.build,p.buildField,p.buildStatusNames,p.blockedStatusNames,p.unblockingStatusNames,p.daily,p.dueDateField,p.staleDays,p.flagged,p.doneStatusNames,p.doneCategory,p.age,p.workCalendarEnabled?'jira':p.source,p.workCalendarEnabled?'normalHours':p.calendar,p.timeMode]);}
   function cardAttribute(card,name,on){if(on){if(!card.hasAttribute(name))card.setAttribute(name,'');}else if(card.hasAttribute(name))card.removeAttribute(name);}
   function cardProperty(card,name,value){if(value){if(card.style.getPropertyValue(name)!==value)card.style.setProperty(name,value);}else if(card.style.getPropertyValue(name))card.style.removeProperty(name);}
   function risksForCards(){
     if(!globalThis.JbpControl||!controlRules.length)return new Map();
     // DOM redraws do not change issue data. Time-based rules still advance every 15 seconds.
-    const now=Date.now(),tick=Math.floor(now/15000);
-    if(!riskCache||riskCache.rows!==rows||riskCache.rules!==controlRules||riskCache.done!==prefs.doneStatusNames||riskCache.tick!==tick){
+    const now=Date.now(),tick=Math.floor(now/15000),calendar=JSON.stringify(JbpWorkCalendar.fromPrefs(prefs));
+    if(!riskCache||riskCache.rows!==rows||riskCache.rules!==controlRules||riskCache.done!==prefs.doneStatusNames||riskCache.tick!==tick||riskCache.calendar!==calendar){
       const issues=[...rows.values()].map(r=>r.controlIssue).filter(Boolean);
-      const analyzed=JbpControl.analyze({at:new Date(now).toISOString(),issues},{rules:controlRules,doneNames:B.parentList(prefs.doneStatusNames)}).rows;
-      riskCache={rows,rules:controlRules,done:prefs.doneStatusNames,tick,risks:new Map(analyzed.map(r=>[r.key,r.signals]))};
+      const analyzed=JbpControl.analyze({at:new Date(now).toISOString(),issues},{rules:controlRules,workCalendar:JbpWorkCalendar.fromPrefs(prefs),doneNames:B.parentList(prefs.doneStatusNames)}).rows;
+      riskCache={calendar,rows,rules:controlRules,done:prefs.doneStatusNames,tick,risks:new Map(analyzed.map(r=>[r.key,r.signals]))};
     }
     return riskCache.risks;
   }
@@ -114,7 +114,12 @@
     if(tooltip&&!tooltipAnchor?.isConnected)hideTooltip();
     let attention=0,added=0;const risks=risksForCards();
     for(const card of visible){
-      const key=card.dataset.issueKey,data=rows.get(key),tags=[];
+      const key=card.dataset.issueKey,tags=[];let data=rows.get(key);
+      if(data&&prefs.age&&(prefs.workCalendarEnabled||prefs.source==='jira')){
+        const signature=JSON.stringify([JbpWorkCalendar.fromPrefs(prefs),prefs.timeMode]),cached=calendarRows.get(data);
+        if(cached?.signature===signature)data=cached.value;
+        else{const source=data;try{const statuses=B.jiraTimes(data.controlIssue,prefs.timeMode,data.observedAt??data.at,prefs);data={...data,statuses,hours:statuses.find(v=>v.current)?.hours,ageError:null,source:'jira',ageTitle:JbpWorkCalendar.describe(JbpWorkCalendar.fromPrefs(prefs))+` · ${prefs.timeMode==='total'?'сумма визитов':'последний визит'} · день = 24 учитываемых часа. Данные на ${new Date(data.at).toLocaleString()}.`};}catch(e){data={...data,hours:null,statuses:[],ageError:e.message,source:'jira'};}calendarRows.set(source,{signature,value:data});}
+      }
       const signals=risks.get(key)||[];
       cardAttribute(card,'data-jbp-risk',signals.length>0);cardProperty(card,'--jbp-risk',signals[0]?.color);
       if(signals.length){tags.push({type:'risk',text:'Риск: '+signals[0].name,title:signals.map(s=>s.reason).join('\n')+'\nПо данным карточек, загруженным '+new Date(data.at).toLocaleString()});}
@@ -195,18 +200,18 @@
       const linkedStatus=key=>{if(!linked.has(key))linked.set(key,get(`api/2/issue/${key}?fields=status`,signal).then(v=>{if(!v.fields?.status?.name)throw new Error('Статус недоступен');return {key,status:v.fields.status};}).catch(e=>{if(signal.aborted)throw e;return {key,error:e.message};}));return linked.get(key);};
       await (async()=>{while(queue.length&&!signal.aborted&&Date.now()>=retryAt){const key=queue.shift();try{
         const fields=['issuetype',...(cardLinks?[cardLinks.epic]:[]),...(parentConfig?[parentConfig.epic]:[]),...(buildField?[buildField]:[]),'updated','assignee',...(p.daily&&p.dueDateField!=='duedate'?[p.dueDateField]:[]),'duedate','status','created',...((p.daily&&p.flagged)||controlRules.some(r=>r.metric==='blockers')?['issuelinks']:[])];
-        const issue=await get(`api/2/issue/${key}?fields=${fields.join(',')}${p.age&&p.source==='jira'?'&expand=changelog':''}`,signal);if(!issue.fields)throw new Error('Ответ Jira не содержит fields.');
-        const entry={controlIssue:{...issue,key},at:Date.now(),config:signature,source:p.source,daily:p.daily?B.daily(issue,p.staleDays,Date.now(),p):[]};
+        const issue=await get(`api/2/issue/${key}?fields=${fields.join(',')}${p.age&&(p.source==='jira'||p.workCalendarEnabled)?'&expand=changelog':''}`,signal);if(!issue.fields)throw new Error('Ответ Jira не содержит fields.');
+        const entry={controlIssue:{...issue,key},observedAt:responseTimes.get(issue),at:Date.now(),config:signature,source:p.workCalendarEnabled?'jira':p.source,daily:p.daily?B.daily(issue,p.staleDays,Date.now(),p):[]};
         if(cardFieldsEnabled(p)){try{if(cardError)throw Error(cardError);const parent=await B.cardParent(issue,cardLinks,p.cardFieldsSource,fetchParent);entry.cardFields=parent?B.cardFieldValues(parent.fields,cardConfig).map(f=>({...f,parent:parent.key})):cardConfig.map(f=>({name:f.name,value:'',empty:true,parentMissing:true}));}catch(e){if(signal.aborted)throw e;entry.cardFields=cardConfig.map(f=>({name:f.name,error:e.message}));}}
         if(parentEnabled(p)&&B.parentList(p.parentTypes).some(t=>t.toLowerCase()===String(issue.fields.issuetype?.name).toLowerCase())){try{if(parentError)throw Error(parentError);entry.parents=await B.parentInfo(issue,p,parentConfig,fetchParent);}catch(e){if(signal.aborted)throw e;entry.parents='Родительские поля: '+e.message;}}
         if(p.daily&&!Object.hasOwn(issue.fields,'assignee'))entry.error='Jira не вернула assignee: исполнитель неизвестен.';
         if(p.daily&&p.flagged){try{const blockers=[];for(const linkedKey of B.blockerKeys(issue,p))blockers.push(await linkedStatus(linkedKey));const tag=B.blockage(blockers,p);if(tag)entry.daily.push(tag);}catch(e){if(signal.aborted)throw e;entry.daily.push({type:'flagged',tone:'unknown',text:'БЛОКИРОВКА: ?',title:e.message});}}
         if(p.build){try{if(buildError)throw new Error(buildError);entry.build=B.hasBuild(issue,buildField,p);}catch(e){entry.buildError=e.message;}}
         if(p.age){try{
-          if(p.source==='timepiece'){const params=new URLSearchParams({issueKey:key,columnsBy:'statusDuration',multiVisitBehavior:p.timeMode,calendar:p.calendar,dayLength:'24HourDays',viewFormat:'hours',outputType:'json'});const report=await get(`tis/report/1.0/api/issue?${params}`,signal);entry.statuses=B.timepieceStatuses(report,key,issue.fields.status?.id,p.timeMode,p.timeUnit);}
-          else entry.statuses=B.jiraTimes(issue,p.timeMode,responseTimes.get(issue));
+          if(p.source==='timepiece'&&!p.workCalendarEnabled){const params=new URLSearchParams({issueKey:key,columnsBy:'statusDuration',multiVisitBehavior:p.timeMode,calendar:p.calendar,dayLength:'24HourDays',viewFormat:'hours',outputType:'json'});const report=await get(`tis/report/1.0/api/issue?${params}`,signal);entry.statuses=B.timepieceStatuses(report,key,issue.fields.status?.id,p.timeMode,p.timeUnit);}
+          else entry.statuses=B.jiraTimes(issue,p.timeMode,responseTimes.get(issue),p);
           entry.hours=entry.statuses.find(v=>v.current)?.hours;
-          entry.ageTitle=`${p.source==='timepiece'?'Timepiece':'Jira'} · ${issue.fields.status?.name}\n${p.timeMode==='last'?'Текущий визит (для других статусов — последний)':'Сумма всех визитов в каждый статус'} · календарь ${p.source==='timepiece'?p.calendar:'24×7'}\nДень = 24 ч, неделя = 168 ч. Данные на ${new Date(entry.at).toLocaleTimeString()}.`;
+          entry.ageTitle=`${entry.source==='timepiece'?'Timepiece':'Jira'} · ${issue.fields.status?.name}\n${p.timeMode==='last'?'Текущий визит (для других статусов — последний)':'Сумма всех визитов в каждый статус'} · календарь ${p.workCalendarEnabled?JbpWorkCalendar.describe(JbpWorkCalendar.fromPrefs(p)):p.source==='timepiece'?p.calendar:'24×7'}\nДень = 24 ч, неделя = 168 ч. Данные на ${new Date(entry.at).toLocaleTimeString()}.`;
         }catch(e){if(signal.aborted)throw e;entry.ageError=e.message;}}
         nextRows.set(key,entry);
       }catch(e){if(!signal.aborted)nextRows.set(key,{...rows.get(key),at:Date.now(),config:signature,error:e.message,ageError:e.message});}}})();

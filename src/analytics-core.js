@@ -1,18 +1,10 @@
 /* Pure calculations shared by the flow dashboard and metric preview. Times are milliseconds UTC. */
 globalThis.JbpAnalytics=(()=>{
- const H=3600000,DAY=24*H,MAX_METRICS=20,clockCache=new Map();
+ const H=3600000,DAY=24*H,MAX_METRICS=20;
  const ids=v=>{if(!Array.isArray(v)||v.length>100||v.some(x=>typeof x!=='string'||!/^\d+$/.test(x)))throw Error('Выберите статусы из списка Jira.');return [...new Set(v)];};
- const date=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00Z'))&&new Date(s+'T00:00Z').toISOString().slice(0,10)===s;
- function calendar(input={}){
-  const c={mode:input.mode||'elapsed',zone:input.zone||'UTC',days:input.days||[1,2,3,4,5],start:input.start||'09:00',end:input.end||'18:00',holidays:input.holidays||[]};
-  if(!['elapsed','business'].includes(c.mode))throw Error('Выберите календарное или рабочее время.');
-  try{new Intl.DateTimeFormat('en',{timeZone:c.zone}).format();}catch{throw Error('Укажите часовой пояс, например Europe/Moscow.');}
-  if(!Array.isArray(c.days)||!c.days.length||c.days.some(d=>!Number.isInteger(d)||d<0||d>6))throw Error('Выберите рабочие дни.');
-  c.days=[...new Set(c.days)];
-  if(![c.start,c.end].every(t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t))||c.start>=c.end)throw Error('Начало рабочего дня должно быть раньше окончания. Ночные смены не поддерживаются.');
-  if(!Array.isArray(c.holidays)||c.holidays.length>500||c.holidays.some(d=>!date(d)))throw Error('Нерабочие даты: по одной дате ГГГГ-ММ-ДД на строке, до 500 дат.');
-  c.holidays=[...new Set(c.holidays)];return c;
- }
+
+ const calendar=(input={})=>JbpWorkCalendar.calendar(input);
+ const clock=(c,min,max)=>JbpWorkCalendar.clock(c,min,max);
  function metric(input){
   if(!input||typeof input.name!=='string'||!input.name.trim()||input.name.length>80)throw Error('Название метрики: от 1 до 80 символов.');
   const m={id:String(input.id||''),name:input.name.trim(),start:ids(input.start||[]),end:ids(input.end||[]),created:input.created===true,rule:input.rule||'final',measure:input.measure||'elapsed',counted:ids(input.counted||[]),excluded:ids(input.excluded||[]),types:input.types||[],sle:Number(input.sle??0)};
@@ -40,25 +32,6 @@ globalThis.JbpAnalytics=(()=>{
  function template(mode,rules){
   const start=String(rules.workStatuses||'').split(',').filter(Boolean),end=String(rules.doneStatuses||'').split(',').filter(Boolean);
   return {schema:1,revision:1,template:mode==='scrum'?'scrum':'kanban',calendar:calendar(),primary:'cycle',hidden:[],order:mode==='scrum'?['velocity','plan','burnup','burndown','cycle','process-map','throughput','aging','cfd','wip']:['cycle','process-map','throughput','aging','cfd','wip'],views:[],metrics:[{id:'cycle',name:'Cycle Time',start,end,created:false,rule:'final',measure:'elapsed',counted:[],excluded:[],types:[],sle:0},{id:'lead',name:'Lead Time',start:[],end,created:true,rule:'final',measure:'elapsed',counted:[],excluded:[],types:[],sle:0}].filter(m=>m.id==='cycle'||end.length)};
- }
- // Prefix sums of UTC working windows make interval queries independent of issue lifetime.
- function clock(c,min,max){
-  c=calendar(c);if(c.mode==='elapsed')return (a,b)=>Math.max(0,b-a)/H;
-  if(!Number.isFinite(min)||!Number.isFinite(max)||max<min)return ()=>0;
-  if(max-min>100*366*DAY)throw Error('История длиннее 100 лет: проверьте даты задач.');
-  const cacheKey=JSON.stringify([c,Math.floor(min/DAY),Math.ceil(max/DAY)]);if(clockCache.has(cacheKey))return clockCache.get(cacheKey);
-  const format=new Intl.DateTimeFormat('en-CA',{timeZone:c.zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
-  const parts=t=>Object.fromEntries(format.formatToParts(t).filter(p=>p.type!=='literal').map(p=>[p.type,Number(p.value)]));
-  const wall=t=>{const p=parts(t);return Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second);};
-  const utc=(day,time,isEnd=false)=>{const [h,m]=time.split(':').map(Number),target=day+h*H+m*60000;
-   const offsets=[...new Set([-12*H,0,12*H].map(delta=>wall(target+delta)-(target+delta)))],candidates=offsets.map(offset=>target-offset),exact=candidates.filter(t=>wall(t)===target).sort((a,b)=>a-b);
-   // Repeated times: earliest start/latest end. Missing times shift forward by the DST gap.
-   if(exact.length)return isEnd?exact.at(-1):exact[0];return candidates.filter(t=>wall(t)>target).sort((a,b)=>wall(a)-wall(b))[0];
-  };
-  const windows=[],prefix=[0],holiday=new Set(c.holidays);
-  for(let d=Math.floor(min/DAY)*DAY-2*DAY;d<=max+2*DAY;d+=DAY){const label=new Date(d).toISOString().slice(0,10);if(!c.days.includes(new Date(d).getUTCDay())||holiday.has(label))continue;const a=utc(d,c.start),b=utc(d,c.end,true);if(b>a){windows.push([a,b]);prefix.push(prefix.at(-1)+b-a);}}
-  const integral=t=>{let lo=0,hi=windows.length;while(lo<hi){const mid=(lo+hi)>>1;if(windows[mid][1]<=t)lo=mid+1;else hi=mid;}return prefix[lo]+(lo<windows.length?Math.max(0,Math.min(t,windows[lo][1])-windows[lo][0]):0);};
-  const measure=(a,b)=>Math.max(0,integral(b)-integral(a))/H;if(clockCache.size>=4)clockCache.delete(clockCache.keys().next().value);clockCache.set(cacheKey,measure);return measure;
  }
  function intervals(visits,m,cutoff){
   if(!visits?.length)return {complete:[],active:null};

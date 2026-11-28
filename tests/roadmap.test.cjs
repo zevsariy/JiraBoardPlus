@@ -1,3 +1,4 @@
+require('../src/work-calendar-core.js');
 const {test}=require('node:test'),assert=require('node:assert/strict');
 require('../src/board-core.js');require('../src/sprint-core.js');require('../src/sprint-client.js');require('../src/roadmap-core.js');require('../src/roadmap-client.js');
 const R=JbpRoadmap,c={levels:[{types:['1']},{types:['2'],parentField:'customfield_1'},{types:['3'],parentField:'customfield_2'}],rankField:'customfield_3',teamField:'customfield_4',startField:'customfield_5',endField:'customfield_6',sprintField:'customfield_7',dateMode:'targets',dependency:'is blocked by'},prefs={...JbpBoard.defaults,unblockingStatusNames:'DONE, Obsolete'};

@@ -1,3 +1,4 @@
+require('../src/work-calendar-core.js');
 const {test}=require('node:test'),assert=require('node:assert/strict');require('../src/board-core.js');const B=JbpBoard;
 test('card fields resolve IDs, preserve order, validate limits and distinguish unavailable/empty/zero',()=>{
  const catalog=[{id:'duedate',name:'Due Date'},{id:'customfield_1',name:'Risk'},{id:'customfield_2',name:'Risk'}];const c=B.cardFieldConfig(catalog,'Due Date, Risk, customfield_1');assert.equal(c[0].id,'duedate');assert.match(c[1].error,/несколько/);const v=B.cardFieldValues({duedate:null,customfield_1:0},c);assert.equal(v[0].empty,true);assert.ok(v[1].error);assert.equal(v[2].value,'0');assert.equal(v[2].empty,false);assert.throws(()=>B.validate({cardFieldsBoard:true}));assert.throws(()=>B.validate({cardFields:Array.from({length:9},(_,i)=>'F'+i).join(',')}));

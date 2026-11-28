@@ -1,3 +1,4 @@
+require('../src/work-calendar-core.js');
 const {test}=require('node:test'),assert=require('node:assert/strict');
 require('../src/board-core.js');require('../src/dashboard-core.js');require('../src/analytics-core.js');
 const A=JbpAnalytics,H=A.H,D=A.DAY,at=s=>Date.parse(s+'Z');

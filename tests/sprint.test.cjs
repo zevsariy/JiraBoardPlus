@@ -1,3 +1,4 @@
+require('../src/work-calendar-core.js');
 const {test}=require('node:test');const assert=require('node:assert/strict');require('../src/board-core.js');require('../src/sprint-core.js');const S=globalThis.JbpSprint;
 const fields=[{id:'customfield_10002',name:'Story Points'}];
 test('estimate profile resolves board SP, explicit original estimate and refuses ambiguity',()=>{

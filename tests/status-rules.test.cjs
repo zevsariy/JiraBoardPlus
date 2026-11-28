@@ -1,3 +1,4 @@
+require('../src/work-calendar-core.js');
 const {test}=require('node:test'),assert=require('node:assert/strict');
 require('../src/board-core.js');require('../src/sprint-core.js');require('../src/sprint-client.js');
 const B=JbpBoard,S=JbpSprint;

@@ -1,3 +1,4 @@
+require('../src/work-calendar-core.js');
 const {test}=require('node:test'),a=require('node:assert/strict');require('../src/board-core.js');const B=JbpBoard;
 const fields=[{id:'customfield_1',name:'Epic Link'},{id:'customfield_2',name:'Parent Link'},{id:'customfield_3',name:'Risk'},{id:'status',name:'Status'},{id:'duedate',name:'Due Date'}];
 const prefs=B.validate({parentBoard:true,epicFields:'Risk',componentFields:'Status\nDue Date'}),c=B.parentConfig(fields,prefs);

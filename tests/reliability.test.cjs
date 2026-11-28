@@ -3,7 +3,7 @@ const source=name=>fs.readFileSync(path.join(__dirname,'../src',name+'.js'),'utf
 function profileFixture(){
  let state={jbpReportsV1:{baseUrl:'https://jira.example.com',context:'',queries:[],results:{keep:1},jobs:{}},jbpBoardPrefs:{daily:true,staleDays:9,futureKey:'keep'},jbpAI:{key:'secret'},'jbpSprint:https%3A%2F%2Fjira.example.com:7':{profile:{mode:'time'},snapshots:[{id:'keep'}]}},fail=false,notifyFail=false;
  const c=vm.createContext({URL,crypto:require('node:crypto').webcrypto,broadcastPrefs:async()=>{if(notifyFail)throw Error('tab closed');},chrome:{storage:{local:{get:async()=>structuredClone(state),set:async values=>{if(fail)throw Error('quota');Object.assign(state,structuredClone(values));}}}}});
- for(const name of ['reports-core','board-core','sprint-core','tools-core'])vm.runInContext(source(name),c);
+ for(const name of ['reports-core','work-calendar-core','board-core','sprint-core','tools-core'])vm.runInContext(source(name),c);
  vm.runInContext("const STORE='jbpReportsV1',R=JbpReports;const empty=()=>({queries:[],results:{},jobs:{}});",c);vm.runInContext(source('tools-store'),c);
  return {state,fail:()=>fail=true,notifyFail:()=>notifyFail=true,call:async m=>{c.message=m;return vm.runInContext('toolsCommand(message)',c);}};
 }

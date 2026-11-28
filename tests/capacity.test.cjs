@@ -1,3 +1,4 @@
+require('../src/work-calendar-core.js');
 const {test}=require('node:test'),assert=require('node:assert/strict');require('../src/board-core.js');require('../src/sprint-core.js');require('../src/sprint-client.js');require('../src/sprint-capacity.js');const S=JbpSprint;
 const row=(type,start,end,extra={})=>({issuetype:type,startEstimate:start,endEstimate:end,category:'completed',added:false,...extra});
 const data=(id,rows)=>({sprint:{id,name:'Sprint '+id,state:'closed'},estimation:{unit:'SP',field:'customfield_1'},profile:{includeSubtasks:false},issues:rows});

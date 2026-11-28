@@ -45,14 +45,16 @@ globalThis.JbpControl = (() => {
     const getHistory=issue=>{if(!histories.has(issue))histories.set(issue,history(issue));return histories.get(issue);};
     const now=time(snapshot.at);if(now===null||!Array.isArray(snapshot.issues))throw Error('Снимок без даты или списка задач.');
     const selectedRules=rules(config.rules),issues=snapshot.issues,byKey=new Map(issues.map(i=>[i.key,i])),events=[],edges=[],consistency=[],warnings=[];
+    const measure=config.workCalendar?JbpWorkCalendar.clock(config.workCalendar,Math.min(now,...issues.map(i=>time(i.fields?.created)).filter(v=>v!==null)),now):(a,b)=>Math.max(0,b-a)/3600000;
+    const days=(a,b)=>measure(a,b)/24;
     const rows=issues.map(issue=>{
       const f=issue.fields||{},h=getHistory(issue),statusEvents=h.events.filter(e=>e.field==='status'),last=statusEvents.at(-1),created=time(f.created);
       const ageStart=h.complete?(last?time(last.at):created):null;
-      const ageDays=ageStart===null?null:Math.max(0,(now-ageStart)/DAY);
+      const ageDays=ageStart===null?null:days(ageStart,now);
       const reopens=h.complete&&config.doneNames?.length?statusEvents.filter(e=>isDoneName(e.fromString,config)&&!isDoneName(e.toString,config)).length:null;
       let reopenedAt=null,reworkDays=reopens===null?null:0;
-      if(reopens!==null)for(const e of statusEvents){if(isDoneName(e.fromString,config)&&!isDoneName(e.toString,config))reopenedAt=time(e.at);if(isDoneName(e.toString,config)&&reopenedAt!==null){reworkDays+=(time(e.at)-reopenedAt)/DAY;reopenedAt=null;}}
-      if(reopenedAt!==null)reworkDays+=Math.max(0,now-reopenedAt)/DAY;
+      if(reopens!==null)for(const e of statusEvents){if(isDoneName(e.fromString,config)&&!isDoneName(e.toString,config))reopenedAt=time(e.at);if(isDoneName(e.toString,config)&&reopenedAt!==null){reworkDays+=days(reopenedAt,time(e.at));reopenedAt=null;}}
+      if(reopenedAt!==null)reworkDays+=days(reopenedAt,now);
       let returns=h.complete?0:null;
       if(h.complete){const previous=new Set();for(const e of statusEvents){if(previous.has(e.toString))returns++;previous.add(e.fromString);}}
       const blockers=[];
@@ -63,9 +65,9 @@ globalThis.JbpControl = (() => {
         const from=inward?.key||issue.key,to=inward?issue.key:outward?.key;
         if(!keyPattern.test(from)||!keyPattern.test(to||''))continue;
         edges.push({from,to});
-        if(inward){const target=byKey.get(from),bf=target?.fields||inward.fields||{};if(!done(bf,config)){const added=h.complete?h.events.filter(e=>['link','issuelinks'].includes(String(e.fieldId||e.field).toLowerCase())&&String(e.to)===from&&link.type?.inward&&String(e.toString).toLowerCase().includes(link.type.inward.toLowerCase())).at(-1):null;blockers.push({key:from,team:target?names(bf[config.teamField]):'',unknown:!bf.status,linkAgeDays:added?Math.max(0,(now-time(added.at))/DAY):null});}}
+        if(inward){const target=byKey.get(from),bf=target?.fields||inward.fields||{};if(!done(bf,config)){const added=h.complete?h.events.filter(e=>['link','issuelinks'].includes(String(e.fieldId||e.field).toLowerCase())&&String(e.to)===from&&link.type?.inward&&String(e.toString).toLowerCase().includes(link.type.inward.toLowerCase())).at(-1):null;blockers.push({key:from,team:target?names(bf[config.teamField]):'',unknown:!bf.status,linkAgeDays:added?days(time(added.at),now):null});}}
       }
-      const row={key:issue.key,summary:f.summary||'',status:f.status?.name||'Неизвестно',type:f.issuetype?.name||'Неизвестно',team:names(f[config.teamField]),done:done(f,config),assignee:f.assignee?.displayName||'',ageDays,idleDays:time(f.updated)===null?null:Math.max(0,(now-time(f.updated))/DAY),dueDays:time(f.duedate)===null?null:Math.floor(time(f.duedate)/DAY)-Math.floor(now/DAY),reopens,reworkDays,returns,blockers,unassigned:Object.hasOwn(f,'assignee')?(f.assignee?0:1):null,historyComplete:h.complete,percentile:null,signals:[],observations:[]};
+      const row={key:issue.key,summary:f.summary||'',status:f.status?.name||'Неизвестно',type:f.issuetype?.name||'Неизвестно',team:names(f[config.teamField]),done:done(f,config),assignee:f.assignee?.displayName||'',ageDays,idleDays:time(f.updated)===null?null:days(time(f.updated),now),dueDays:time(f.duedate)===null?null:Math.floor(time(f.duedate)/DAY)-Math.floor(now/DAY),reopens,reworkDays,returns,blockers,unassigned:Object.hasOwn(f,'assignee')?(f.assignee?0:1):null,historyComplete:h.complete,percentile:null,signals:[],observations:[]};
       if(reopens>0)row.observations.push(`Возвратов из завершения: ${reopens}`);
       if(returns>0)row.observations.push(`Повторных входов в прежние статусы: ${returns}`);
       if(blockers.length)row.observations.push(`Ожидание: ${blockers.map(b=>b.key).join(', ')}`);
@@ -96,7 +98,7 @@ globalThis.JbpControl = (() => {
     });
     // Completed status visits, not the ages of still-open tasks, form the comparison cohort.
     const cohorts=new Map();
-    for(const issue of issues){const h=getHistory(issue);if(!h.complete)continue;let at=time(issue.fields?.created);for(const e of h.events.filter(e=>e.field==='status')){const k=`${issue.fields?.issuetype?.name||'Неизвестно'}\0${e.fromString}`;if(at!==null&&time(e.at)>=at){const a=cohorts.get(k)||[];a.push((time(e.at)-at)/DAY);cohorts.set(k,a);}at=time(e.at);}}
+    for(const issue of issues){const h=getHistory(issue);if(!h.complete)continue;let at=time(issue.fields?.created);for(const e of h.events.filter(e=>e.field==='status')){const k=`${issue.fields?.issuetype?.name||'Неизвестно'}\0${e.fromString}`;if(at!==null&&time(e.at)>=at){const a=cohorts.get(k)||[];a.push(days(at,time(e.at)));cohorts.set(k,a);}at=time(e.at);}}
     for(const cohort of cohorts.values())cohort.sort((a,b)=>a-b);
     const countAtMost=(values,limit)=>{let lo=0,hi=values.length;while(lo<hi){const mid=lo+Math.floor((hi-lo)/2);if(values[mid]<=limit)lo=mid+1;else hi=mid;}return lo;};
     for(const r of rows){const cohort=cohorts.get(`${r.type}\0${r.status}`)||[];r.cohortSize=cohort.length;if(r.ageDays!==null&&cohort.length>=5)r.percentile=100*countAtMost(cohort,r.ageDays)/cohort.length;
@@ -115,6 +117,7 @@ globalThis.JbpControl = (() => {
     if(snapshot.partial)warnings.push('Выборка частичная: итоги относятся только к загруженным задачам.');
     const missing=rows.filter(r=>!r.historyComplete).length;if(missing)warnings.push(`Без полной истории: ${missing}. Возраст и возвраты для них неизвестны.`);
     if(!config.doneNames?.length)warnings.push('Для анализа возвратов укажите названия завершённых статусов.');
+    if(config.workCalendar?.mode==='business')warnings.push(JbpWorkCalendar.describe(config.workCalendar)+'. Единица дня длительности = 24 учитываемых часа. Сроки остаются календарными.');
     return {at:snapshot.at,rows,events:events.sort((a,b)=>time(a.at)-time(b.at)),queues,dependencyProblems,consistency,warnings,edges:uniqueEdges,sprint:sprintSummary(snapshot,config,getHistory),counts:{total:rows.length,done:rows.filter(r=>r.done).length,risk:rows.filter(r=>r.signals.length).length,history:rows.length-missing}};
   }
   function diff(previous,current){
@@ -127,12 +130,26 @@ globalThis.JbpControl = (() => {
   function forecast(snapshot,config,remaining,days=28,runs=2000,random=Math.random){
     if(!Number.isInteger(remaining)||remaining<1||remaining>5000||!Number.isInteger(days)||days<7||days>90||!Number.isInteger(runs)||runs<100||runs>10000)throw Error('Проверьте остаток (1–5000), историю (7–90 дней) и число симуляций.');
     if(snapshot.partial)throw Error('Прогноз недоступен для частичной выборки.');
+    if(config.workCalendar?.mode==='business')return workingForecast(snapshot,config,remaining,days,runs,random);
     const end=new Date(snapshot.at);end.setUTCHours(0,0,0,0);const start=end.getTime()-days*DAY,counts=Array(days).fill(0);
     for(const i of snapshot.issues){if(!done(i.fields||{},config))continue;const t=time(i.fields?.resolutiondate);if(t!==null&&t>=start&&t<end.getTime())counts[Math.floor((t-start)/DAY)]++;}
     const completed=counts.reduce((a,b)=>a+b,0);if(completed<5)throw Error('Нужно хотя бы 5 завершений за выбранные полные календарные дни. Расширьте JQL или период.');
     const durations=[];for(let n=0;n<runs;n++){let left=remaining,d=0;while(left>0&&d<3650){left-=counts[Math.floor(random()*counts.length)];d++;}durations.push(left>0?Infinity:d);}durations.sort((a,b)=>a-b);
     const result={remaining,days,runs,completed,dailyCounts:counts,unit:'Количество задач; календарные дни UTC',assumptions:'Неизменный поток и состав работы, независимая выборка суточных завершений с возвращением. JQL должен включать завершённые задачи той же команды. Добавление новых задач и зависимости не моделируются.'};
     for(const p of [50,85,95]){const d=durations[Math.ceil(runs*p/100)-1];result['p'+p]=Number.isFinite(d)?{days:d,date:new Date(time(snapshot.at)+d*DAY).toISOString().slice(0,10)}:null;}return result;
+  }
+  function workingForecast(snapshot,config,remaining,days,runs,random){
+    const c=JbpWorkCalendar.calendar(config.workCalendar),format=new Intl.DateTimeFormat('en-CA',{timeZone:c.zone,year:'numeric',month:'2-digit',day:'2-digit'});
+    const label=t=>{const p=Object.fromEntries(format.formatToParts(t).map(x=>[x.type,x.value]));return `${p.year}-${p.month}-${p.day}`;};
+    const today=Date.parse(label(time(snapshot.at))+'T00:00Z'),holiday=new Set(c.holidays),working=new Set(c.workingDates),short=new Set(c.shortDates),minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
+    const eligible=stamp=>{const date=new Date(stamp).toISOString().slice(0,10);return !holiday.has(date)&&(working.has(date)||c.days.includes(new Date(stamp).getUTCDay()))&&minutes(c.end)-minutes(c.start)>(short.has(date)?60:0);};
+    const samples=new Map();for(let d=today-days*DAY;d<today;d+=DAY)if(eligible(d))samples.set(new Date(d).toISOString().slice(0,10),0);
+    let ignored=0;for(const i of snapshot.issues){if(!done(i.fields||{},config))continue;const t=time(i.fields?.resolutiondate);if(t===null)continue;const date=label(t),d=Date.parse(date+'T00:00Z');if(d<today-days*DAY||d>=today)continue;if(samples.has(date))samples.set(date,samples.get(date)+1);else ignored++;}
+    const counts=[...samples.values()],completed=counts.reduce((a,b)=>a+b,0);if(completed<5)throw Error('Нужно хотя бы 5 завершений в рабочих днях выбранного периода.');
+    const future=[];for(let d=today+DAY;future.length<3650&&d<today+36600*DAY;d+=DAY)if(eligible(d))future.push(new Date(d).toISOString().slice(0,10));
+    const durations=[];for(let n=0;n<runs;n++){let left=remaining,d=0;while(left>0&&d<future.length){left-=counts[Math.floor(random()*counts.length)];d++;}durations.push(left>0?Infinity:d);}durations.sort((a,b)=>a-b);
+    const result={remaining,days,runs,completed,dailyCounts:counts,ignoredNonWorkingCompletions:ignored,calendar:c,unit:'Количество задач; рабочие дни · '+c.zone,assumptions:'Выборка завершений только в полных рабочих днях; будущие выходные и праздники пропускаются. Неполный текущий день исключён. Неизменный поток и состав работы; новые задачи и зависимости не моделируются. Учитываются только сохранённые даты календаря.'};
+    for(const p of [50,85,95]){const d=durations[Math.ceil(runs*p/100)-1];result['p'+p]=Number.isFinite(d)?{days:d,date:future[d-1]}:null;}return result;
   }
   function meeting(mode,analysis,snapshot,delta){
     const titles={daily:'Daily',refinement:'Refinement',review:'Sprint review',retro:'Ретроспектива',management:'Сводка руководителю'};

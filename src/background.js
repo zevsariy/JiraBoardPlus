@@ -1,4 +1,4 @@
-importScripts('runtime-messages.js');
+importScripts('runtime-messages.js','work-calendar-core.js','holiday-calendar-worker.js');
 importScripts('composer-core.js', 'composer-store.js');
 importScripts('issue-assistant-core.js','issue-assistant-worker.js');
 importScripts('attention-core.js', 'attention-worker.js');
@@ -23,7 +23,7 @@ async function scheduleNext(state) {
 }
 let chain = Promise.resolve();
 const serial = fn => { const next = chain.then(fn); chain = next.catch(() => {}); return next; };
-const CONTENT_FILES = ["src/runtime-messages.js", "src/network-client.js", "src/control-core.js", "src/ui-theme.js", "src/jira-theme.js", "src/api.js", "src/team-panel.js", "src/content.js", "src/board-core.js", "src/board-workspace-core.js", "src/board-workspace.js", "src/active-board.js", "src/native-refresh.js", "src/sprint-core.js", "src/sprint-client.js", "src/sprint-capacity.js", "src/vendor/marked.umd.js", "src/ai-markdown.js", "src/ai-ui.js", "src/ai-board.js", "src/sprint-ui.js", "src/sprint-report.js", "src/private-notes.js"];
+const CONTENT_FILES = ["src/runtime-messages.js", "src/work-calendar-core.js", "src/network-client.js", "src/control-core.js", "src/ui-theme.js", "src/jira-theme.js", "src/api.js", "src/team-panel.js", "src/content.js", "src/board-core.js", "src/board-workspace-core.js", "src/board-workspace.js", "src/active-board.js", "src/native-refresh.js", "src/sprint-core.js", "src/sprint-client.js", "src/sprint-capacity.js", "src/vendor/marked.umd.js", "src/ai-markdown.js", "src/ai-ui.js", "src/ai-board.js", "src/sprint-ui.js", "src/sprint-report.js", "src/private-notes.js"];
 function isJiraPage(url,base){return !!base && typeof url==='string' && url.startsWith(base+'/');}
 async function broadcastPrefs(prefs,base){if(base===undefined)base=(await read()).baseUrl;if(!base)return;const tabs=await chrome.tabs.query({url:new URL(base).origin+'/*'});await Promise.allSettled(tabs.filter(t=>isJiraPage(t.url,base)).map(t=>chrome.tabs.sendMessage(t.id,{type:'boardPrefsChanged',prefs})));}
 async function syncContent(){
@@ -52,7 +52,7 @@ async function syncJiraStyle(base,permitted){
   const old=await chrome.scripting.getRegisteredContentScripts({ids:[id]});
   if(old.length&&JSON.stringify(old[0].matches)===JSON.stringify(matches))return;
   if(old.length)await chrome.scripting.unregisterContentScripts({ids:[id]});
-  if(permitted)await chrome.scripting.registerContentScripts([{id,matches,js:['src/board-core.js','src/jira-style.js'],runAt:'document_start',persistAcrossSessions:true}]);
+  if(permitted)await chrome.scripting.registerContentScripts([{id,matches,js:['src/work-calendar-core.js','src/board-core.js','src/jira-style.js'],runAt:'document_start',persistAcrossSessions:true}]);
 }
 async function syncNativeRefresh(base,permitted){
   const id='jbp-native-refresh',matches=permitted?[base+'/secure/RapidBoard.jspa*']:[];
@@ -412,8 +412,8 @@ async function embeddedMessage(message,sender){
   if(message.op!=='set'||!message.value||typeof message.value!=='object'||JSON.stringify(message.value).length>20000)throw Error('Некорректные настройки.');await chrome.storage.local.set({[message.key]:message.value});return true;
  }
  const section=message.section||'metrics';if(!['metrics','report','help','roadmap','tools','settings'].includes(section))throw Error('Раздел недоступен.');
- let modules=section==='help'?[]:section==='report'?[['JbpReports','src/reports-core.js'],['JbpReportsMount','src/report.js']]:[['JbpUI','src/ui-theme.js'],['JbpBoard','src/board-core.js'],['JbpSprint','src/sprint-core.js'],['JbpSprint.Client','src/sprint-client.js'],['marked','src/vendor/marked.umd.js'],['JbpMarkdown','src/ai-markdown.js'],['JbpAIUI','src/ai-ui.js'],['JbpSprint.mountCapacity','src/sprint-capacity.js'],['JbpSprint.mount','src/sprint-ui.js'],['JbpSearchPicker','src/search-picker.js'],['JbpDashboard','src/dashboard-core.js'],['JbpDashboard.load','src/dashboard-client.js'],['JbpCharts','src/dashboard-charts.js'],['JbpAnalytics','src/analytics-core.js'],['JbpAnalyticsCharts','src/analytics-charts.js'],['JbpMetricsExport','src/metrics-export-core.js'],['JbpMetricsExportUI','src/metrics-export-ui.js'],['JbpFlowInsights','src/flow-insights-core.js'],['JbpFlowInsightsUI','src/flow-insights-ui.js'],['JbpAnalyticsUI','src/analytics-ui.js'],['JbpDashboard.mount','src/dashboard-ui.js'],['JbpMetricsMount','src/metrics.js']];
- const common=[['JbpNetwork','src/network-client.js'],['JbpUI','src/ui-theme.js'],['JbpBoard','src/board-core.js'],['JbpSprint','src/sprint-core.js'],['JbpSprint.Client','src/sprint-client.js'],['JbpSearchPicker','src/search-picker.js']];
+ let modules=section==='help'?[]:section==='report'?[['JbpReports','src/reports-core.js'],['JbpReportsMount','src/report.js']]:[['JbpUI','src/ui-theme.js'],['JbpWorkCalendar','src/work-calendar-core.js'],['JbpBoard','src/board-core.js'],['JbpSprint','src/sprint-core.js'],['JbpSprint.Client','src/sprint-client.js'],['marked','src/vendor/marked.umd.js'],['JbpMarkdown','src/ai-markdown.js'],['JbpAIUI','src/ai-ui.js'],['JbpSprint.mountCapacity','src/sprint-capacity.js'],['JbpSprint.mount','src/sprint-ui.js'],['JbpSearchPicker','src/search-picker.js'],['JbpDashboard','src/dashboard-core.js'],['JbpDashboard.load','src/dashboard-client.js'],['JbpCharts','src/dashboard-charts.js'],['JbpAnalytics','src/analytics-core.js'],['JbpAnalyticsCharts','src/analytics-charts.js'],['JbpMetricsExport','src/metrics-export-core.js'],['JbpMetricsExportUI','src/metrics-export-ui.js'],['JbpFlowInsights','src/flow-insights-core.js'],['JbpFlowInsightsUI','src/flow-insights-ui.js'],['JbpAnalyticsUI','src/analytics-ui.js'],['JbpDashboard.mount','src/dashboard-ui.js'],['JbpMetricsMount','src/metrics.js']];
+ const common=[['JbpNetwork','src/network-client.js'],['JbpUI','src/ui-theme.js'],['JbpWorkCalendar','src/work-calendar-core.js'],['JbpBoard','src/board-core.js'],['JbpSprint','src/sprint-core.js'],['JbpSprint.Client','src/sprint-client.js'],['JbpSearchPicker','src/search-picker.js']];
  if(section==='roadmap')modules=[...common,['JbpRoadmap','src/roadmap-core.js'],['JbpRoadmap.Client','src/roadmap-client.js'],['JbpRoadmap.draw','src/roadmap-view.js'],['marked','src/vendor/marked.umd.js'],['JbpMarkdown','src/ai-markdown.js'],['JbpAIUI','src/ai-ui.js'],['cytoscape','src/vendor/cytoscape.min.js'],['JbpRoadmap.createGraph','src/roadmap-graph.js'],['JbpRoadmapMount','src/roadmap.js']];
  if(section==='tools')modules=[...common,['JbpReports','src/reports-core.js'],['JbpTools','src/tools-core.js'],['JbpTools.Client','src/tools-client.js'],['JbpToolsSelection','src/tools-selection.js'],['JbpToolsMount','src/tools.js']];
  if(section==='settings')modules=[...common,['JbpConnection','src/connection.js'],['JbpSettingsCenter','src/settings-center.js'],['JbpFormsMount','src/ui-forms.js'],['JbpSettingsMount','src/settings.js']];

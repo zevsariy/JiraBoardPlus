@@ -14,9 +14,10 @@ globalThis.JbpBoard = (() => {
     ['espresso','Эспрессо','#2c241f','#3b3028','#504137','#fff4e7','#d9c4b1','#f1c28d','#422b16','4px'],
     ['contrast','Контраст','#000000','#111111','#292929','#ffffff','#eeeeee','#ffdf60','#000000','0px']
   ].map(([id,name,bg,surface,muted,text,subtle,accent,onAccent,radius])=>({id,name,bg,surface,muted,text,subtle,accent,onAccent,radius,dark:['graphite','midnight','nord','plum','espresso','contrast'].includes(id)}));
-  const defaults = { jiraStyle: 'standard', cardFieldsBoard: false, cardFieldsBacklog: false, cardFields: '', cardFieldsSource: 'epic', cardFieldsStyle: 'rows', cardFieldsEmpty: false, nativeRefreshMode: 'jira', nativeRefreshSeconds: 300, nativeRefreshPauseHidden: true, teamField: 'customfield_10200', parentBoard: false, parentBacklog: false, parentTypes: "Task, Story", epicLinkField: "Epic Link", componentLinkField: "Parent Link", epicFields: "", componentFields: "", privateNotes: false, backlog: false, build: false, blockedStatusNames: 'Blocked', unblockingStatusNames: 'Done, Closed, Resolved, Obsolete', buildStatusNames: 'Resolved', buildField: 'Fixed In', visuals: true, sprintTools: false, sprintExport: true, sprintAssignee: true, sprintMetrics: true, sprintHealth: true, team: true, summary: true, stale: true, unassigned: true, overdue: true, dueSoon: false, dueSoonDays: 5, dueDateField: 'duedate', flagged: true, daily: false, scope: false, scopeOutline: true, scopeLabel: true, scopeFill: false, fillColor: '#f0eaff', borderWidth: 2, age: false, agePopup: true, color: '#8b5cf6', staleDays: 3, source: 'timepiece', calendar: 'normalHours', timeUnit: 'hours', timeMode: 'last', workStatusNames: 'In Progress', doneStatusNames: 'Done, Closed, Resolved, Obsolete', doneCategory: true };
+  const defaults = { ...JbpWorkCalendar.defaults, jiraStyle: 'standard', cardFieldsBoard: false, cardFieldsBacklog: false, cardFields: '', cardFieldsSource: 'epic', cardFieldsStyle: 'rows', cardFieldsEmpty: false, nativeRefreshMode: 'jira', nativeRefreshSeconds: 300, nativeRefreshPauseHidden: true, teamField: 'customfield_10200', parentBoard: false, parentBacklog: false, parentTypes: "Task, Story", epicLinkField: "Epic Link", componentLinkField: "Parent Link", epicFields: "", componentFields: "", privateNotes: false, backlog: false, build: false, blockedStatusNames: 'Blocked', unblockingStatusNames: 'Done, Closed, Resolved, Obsolete', buildStatusNames: 'Resolved', buildField: 'Fixed In', visuals: true, sprintTools: false, sprintExport: true, sprintAssignee: true, sprintMetrics: true, sprintHealth: true, team: true, summary: true, stale: true, unassigned: true, overdue: true, dueSoon: false, dueSoonDays: 5, dueDateField: 'duedate', flagged: true, daily: false, scope: false, scopeOutline: true, scopeLabel: true, scopeFill: false, fillColor: '#f0eaff', borderWidth: 2, age: false, agePopup: true, color: '#8b5cf6', staleDays: 3, source: 'timepiece', calendar: 'normalHours', timeUnit: 'hours', timeMode: 'last', workStatusNames: 'In Progress', doneStatusNames: 'Done, Closed, Resolved, Obsolete', doneCategory: true };
   function validate(input) {
     const p = { ...defaults, ...input };
+    JbpWorkCalendar.fromPrefs(p);
     if(!jiraStyles.some(style=>style.id===p.jiraStyle))throw Error('Неизвестный стиль Jira.');
     if(!['jira','manual','auto'].includes(p.nativeRefreshMode))throw Error('Неизвестный режим обновления Jira.');
     p.nativeRefreshSeconds=Number(p.nativeRefreshSeconds);
@@ -74,7 +75,7 @@ globalThis.JbpBoard = (() => {
   }
   const normalized = value => String(value ?? '').trim().toLocaleLowerCase();
   function statusRules(input = defaults){
-    const p=validate(input);return {workStatusNames:p.workStatusNames,doneStatusNames:p.doneStatusNames,doneCategory:p.doneCategory};
+    const p=validate(input);return {workStatusNames:p.workStatusNames,doneStatusNames:p.doneStatusNames,doneCategory:p.doneCategory,...(input?.workCalendar?{workCalendar:JbpWorkCalendar.calendar(input.workCalendar)}:p.workCalendarEnabled?{workCalendar:JbpWorkCalendar.fromPrefs(p)}:{})};
   }
   function resolveStatusRules(statuses,input){
     if(!Array.isArray(statuses)||statuses.some(s=>!s?.id||typeof s.name!=='string'))throw new Error('Неизвестный формат справочника статусов Jira.');
@@ -84,7 +85,7 @@ globalThis.JbpBoard = (() => {
     const names=new Set(statuses.map(s=>normalized(s.name))),warnings=[];
     for(const [label,text] of [['Рабочие',rules.workStatusNames],['Завершённые',rules.doneStatusNames]]){const missing=text.split(',').map(s=>s.trim()).filter(s=>s&&!names.has(normalized(s)));if(missing.length)warnings.push(`${label} статусы не найдены в Jira: ${missing.join(', ')}.`);}
     if(!workMatches.length||!doneMatches.length)warnings.push('Cycle time и возвраты из завершённых статусов недоступны: настройте рабочие и завершённые статусы в меню расширения.');
-    return {workStatuses:[...new Set(workMatches.map(s=>String(s.id)))].join(','),doneStatuses:[...new Set(doneMatches.map(s=>String(s.id)))].join(','),statusRules:rules,warnings};
+    return {workStatuses:[...new Set(workMatches.map(s=>String(s.id)))].join(','),doneStatuses:[...new Set(doneMatches.map(s=>String(s.id)))].join(','),statusRules:rules,...(rules.workCalendar?{workCalendar:rules.workCalendar}:{}),warnings};
   }
   function isDone(status, prefs = defaults) {
     return (!!prefs.doneCategory && status?.statusCategory?.key === 'done') || String(prefs.doneStatusNames ?? defaults.doneStatusNames).split(',').map(normalized).filter(Boolean).includes(normalized(status?.name));
@@ -93,7 +94,8 @@ globalThis.JbpBoard = (() => {
     const f = issue.fields, tags = [];
     if(isDone(f.status,prefs))return tags;
     const updated = Date.parse(f.updated);
-    if (Number.isFinite(updated) && now - updated >= staleDays * 86400000) tags.push({ type:'stale', text: `Без обновл. ${duration(now - updated)}`, title: 'С момента обновления задачи в Jira; это не время последнего перехода статуса.' });
+    let idle=now-updated;if(prefs.workCalendarEnabled&&Number.isFinite(updated)){try{idle=JbpWorkCalendar.clock(JbpWorkCalendar.fromPrefs(prefs),updated,now)(updated,now)*3600000;}catch{idle=NaN;}}
+    if (Number.isFinite(updated) && idle >= staleDays * 86400000) tags.push({ type:'stale', text: `Без обновл. ${duration(idle)}`, title: 'С момента обновления задачи в Jira; это не время последнего перехода статуса. '+JbpWorkCalendar.describe(JbpWorkCalendar.fromPrefs(prefs)) });
     if(Object.hasOwn(f,'assignee') && (!f.assignee || ![f.assignee.key,f.assignee.name,f.assignee.accountId,f.assignee.id].some(v=>v!=null && String(v).trim() && String(v)!=='-1')))tags.push({type:'unassigned',text:'Нет исполнителя',title:'Задача не назначена.'});
     const field=prefs.dueDateField||'duedate', raw=f[field];
     // Compare calendar dates, not elapsed 24-hour periods (DST-safe).
@@ -149,14 +151,15 @@ globalThis.JbpBoard = (() => {
     if(!divisor)throw new Error('Неизвестная единица времени.');
     return `${hours>0&&hours/divisor<0.005?'< 0,01':(hours/divisor).toLocaleString('ru-RU',{maximumFractionDigits:2})} ${{hours:'ч',days:'д',weeks:'нед'}[unit]}`;
   }
-  function jiraTimes(issue,mode='last',now=Date.now()){
+  function jiraTimes(issue,mode='last',now=Date.now(),prefs=defaults){
     const h=issue.changelog,f=issue.fields,created=Date.parse(f.created);
     if(!h||h.startAt!==0||!Array.isArray(h.histories)||h.total!==h.histories.length||!Number.isFinite(created)||created>now||!f.status?.id)throw new Error('Jira вернула неполную историю: время неизвестно.');
     const changes=h.histories.flatMap(e=>(e.items||[]).filter(i=>i.field==='status').map(i=>({...i,at:Date.parse(e.created)}))).sort((a,b)=>a.at-b.at);
     if(changes.some(c=>!Number.isFinite(c.at)||c.at<created||c.at>now||c.from==null||c.to==null))throw new Error('Некорректная история статусов.');
+    const measure=JbpWorkCalendar.clock(JbpWorkCalendar.fromPrefs(prefs),created,now);
     let id=String(changes[0]?.from??f.status.id),name=changes[0]?.fromString||f.status.name||id,since=created;
     const visits=new Map();
-    function add(end){const prior=visits.get(id)||{id,name,total:0,last:0};prior.name=name;prior.last=(end-since)/3600000;prior.total+=prior.last;visits.set(id,prior);}
+    function add(end){const prior=visits.get(id)||{id,name,total:0,last:0};prior.name=name;prior.last=measure(since,end);prior.total+=prior.last;visits.set(id,prior);}
     for(const c of changes){if(String(c.from)!==id)throw new Error('История переходов не согласована.');add(c.at);id=String(c.to);name=c.toString||id;since=c.at;}
     if(id!==String(f.status.id))throw new Error('Текущий статус не совпадает с историей.');add(now);
     return [...visits.values()].map(v=>({id:v.id,name:v.name,current:v.id===id,hours:mode==='total'?v.total:v.last}));

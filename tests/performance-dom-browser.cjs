@@ -14,7 +14,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('nod
  globalThis.chrome={runtime:{sendMessage:async m=>({ok:true,data:m.type==='controlRulesGet'?rules:prefs}),onMessage:{addListener:fn=>listeners.push(fn)}}};
  globalThis.JiraBoardPlus={FIELD:'customfield_10200',keyPattern:/^D-\d+$/,Api:class{constructor(context,fetch,field='customfield_10200'){this.field=field;}},features:[{mount({target,key,isCurrent}){stats.mounts++;const host=document.createElement('div');host.dataset.jbp='';host.dataset.issueKey=key;host.textContent=key;target.append(host);globalThis.isCurrent=isCurrent;return ()=>{stats.cleanups++;host.remove();};}}]};
  });
- for(const file of ['board-core','control-core'])await page.addScriptTag({content:fs.readFileSync('src/'+file+'.js','utf8')});
+ for(const file of ['work-calendar-core','board-core','control-core'])await page.addScriptTag({content:fs.readFileSync('src/'+file+'.js','utf8')});
  await page.evaluate(()=>{const a=JbpControl.analyze;JbpControl.analyze=(...args)=>{stats.analysis++;return a(...args);};});
  for(const file of ['active-board','content'])await page.addScriptTag({content:fs.readFileSync('src/'+file+'.js','utf8')});
  await page.waitForFunction(()=>document.querySelectorAll('[data-jbp-risk]').length===2&&document.querySelector('[data-jbp]'));await page.waitForTimeout(250);assert.equal(requests,2);

@@ -1,3 +1,4 @@
+require('../src/work-calendar-core.js');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 require('../src/board-core.js');

@@ -56,6 +56,27 @@ globalThis.JbpSettingsMount=function(document,chrome=globalThis.chrome,window=gl
     finally{if(revision===teamRevision)$('team-fields-retry').disabled=false;}
   }
   $('team-fields-retry').onclick=loadTeamFields;
+  let holidayPreview=null,holidayEpoch=0;
+  const holidaySend=async(op,extra={})=>{const r=await chrome.runtime.sendMessage({type:'holidayCalendar',op,...extra});if(!r?.ok)throw Error(r?.error||'Календарь недоступен');return r.data;};
+  const holidayStatus=text=>{$('holiday-status').textContent=text;};
+  $('holiday-year').value=String(new Date().getFullYear());
+  const clearHoliday=()=>{holidayPreview=null;$('holiday-preview').hidden=true;$('holiday-apply').disabled=true;};
+  $('holiday-year').oninput=()=>{holidayEpoch++;clearHoliday();$('holiday-load').disabled=!$('holiday-consent').checked;};
+  $('holiday-consent').disabled=!!options.embedded;
+  if(options.embedded)holidayStatus('Разрешение на внешний сервис задаётся только на отдельной странице настроек расширения.');
+  else holidaySend('get').then(s=>{$('holiday-consent').checked=s.allowed;$('holiday-load').disabled=!s.allowed;}).catch(e=>holidayStatus(e.message));
+  $('holiday-consent').onchange=async()=>{holidayEpoch++;clearHoliday();const allowed=$('holiday-consent').checked;$('holiday-load').disabled=true;$('holiday-consent').disabled=true;try{await holidaySend('consent',{allowed});$('holiday-load').disabled=!allowed;holidayStatus(allowed?'Разрешено. Запрос будет только после нажатия «Загрузить».':'Внешние запросы запрещены. Сохранённые даты остаются локально.');}catch(e){$('holiday-consent').checked=false;holidayStatus(e.message);}finally{$('holiday-consent').disabled=false;}};
+  $('holiday-load').onclick=async()=>{
+   if(!$('holiday-consent').checked)return;const epoch=++holidayEpoch;clearHoliday();$('holiday-load').disabled=true;
+   try{const permission=await chrome.permissions.request({origins:['https://calendar.kuzyak.in/*']});if(!permission)throw Error('Доступ не предоставлен. Внешний запрос не выполнен.');if(epoch!==holidayEpoch||!$('holiday-consent').checked)return;
+    const result=await holidaySend('load',{year:Number($('holiday-year').value)});if(epoch!==holidayEpoch||!$('holiday-consent').checked)return;holidayPreview=result;
+    $('holiday-preview').textContent=`Год: ${result.year} · ${result.cached?'локальный кэш':'загружено'} ${result.loadedAt}\nНерабочие: ${result.holidays.join(', ')}\nДополнительные рабочие: ${result.workingDates.join(', ')||'нет'}\nСокращённые на час: ${result.shortDates.join(', ')||'нет'}`;$('holiday-preview').hidden=false;$('holiday-apply').disabled=false;holidayStatus('Проверьте календарь РФ. Добавление изменит только черновик; затем сохраните раздел.');
+   }catch(e){holidayStatus(e.message);}finally{if(epoch===holidayEpoch)$('holiday-load').disabled=!$('holiday-consent').checked;}
+  };
+  $('holiday-apply').onclick=()=>{if(!holidayPreview)return;const p={};for(const [key,dates]of [['workCalendarHolidays',holidayPreview.holidays],['workCalendarWorkingDates',holidayPreview.workingDates],['workCalendarShortDates',holidayPreview.shortDates]])p[key]=[...new Set([...JbpWorkCalendar.list($(key).value),...dates])].sort().join('\n');
+   try{JbpWorkCalendar.fromPrefs({...Object.fromEntries(Object.keys(B.defaults).map(k=>[k,raw(k)])),...p});for(const [key,value]of Object.entries(p))$(key).value=value;changed();holidayStatus('Даты добавлены в черновик без удаления ручных исключений. Сохраните раздел, чтобы применить.');clearHoliday();}catch(e){holidayStatus(e.message+' Ручные даты не изменены; устраните конфликт и повторите.');}
+  };
+
   const connectionStatus=(text,error=false)=>{const box=$('connection-status');box.hidden=!text;box.querySelector('span').textContent=text;box.className=error?'error':'';};
   $('connection-status').querySelector('button').onclick=()=>connectionStatus('');
   async function connectionSend(type,body={}){const r=await chrome.runtime.sendMessage({type,...body});if(!r?.ok)throw new Error(r?.error||'Служба недоступна');return r.data;}

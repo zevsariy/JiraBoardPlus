@@ -10,7 +10,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
  });
  await page.goto('https://jira.example.com/secure/RapidBoard.jspa?rapidView=7&view=work');
  await page.evaluate(()=>{globalThis.preferences={backlog:true,parentBoard:true,parentBacklog:true,epicFields:'Risk',componentFields:'Due Date',cardFieldsBoard:true,cardFieldsBacklog:true,cardFieldsSource:'component',cardFields:'Due Date,Risk,Empty,Unavailable',summary:false};globalThis.chrome={runtime:{onMessage:{addListener(fn){globalThis.applyPrefs=patch=>{Object.assign(preferences,patch);fn({type:'boardPrefsChanged',prefs:preferences});};}},sendMessage:async()=>({ok:true,data:preferences})}};});
- for(const name of ['board-core','active-board'])await page.addScriptTag({path:path.join(__dirname,'../src/'+name+'.js')});
+ for(const name of ['work-calendar-core','board-core','active-board'])await page.addScriptTag({path:path.join(__dirname,'../src/'+name+'.js')});
  await page.waitForFunction(()=>document.querySelectorAll('[data-jbp-card]').length===2);
  assert.equal(await page.locator('button.custom .value').filter({hasText:'2028-06-15'}).count(),2);assert.equal(await page.locator('button.custom .value').filter({hasText:'2030-01-01'}).count(),0);assert.equal(await page.locator('button.custom .name').filter({hasText:'Empty'}).count(),0);assert.equal(await page.locator('button.custom.unknown').count(),2);
  assert.equal(calls.filter(p=>p.endsWith('/D-3')).length,1);assert.equal(calls.filter(p=>p.endsWith('/D-4')).length,1);assert.equal(calls.filter(p=>p.endsWith('/field')).length,1);

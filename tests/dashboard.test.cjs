@@ -1,3 +1,4 @@
+require('../src/work-calendar-core.js');
 const {test}=require('node:test'),assert=require('node:assert/strict');
 require('../src/board-core.js');require('../src/sprint-core.js');require('../src/dashboard-core.js');require('../src/dashboard-client.js');
 const D=JbpDashboard,prefs={...JbpBoard.defaults,workStatusNames:'Doing',doneStatusNames:'Done, Closed',doneCategory:false},statuses=[{id:'1',name:'Todo'},{id:'2',name:'Doing'},{id:'3',name:'Done'},{id:'4',name:'Closed'},{id:'5',name:'Blocked'}];

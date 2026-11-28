@@ -20,16 +20,17 @@ globalThis.JbpDashboard = (() => {
  }
  function rows(issues,statuses,prefs,range,now=Date.now()){
   const resolved=JbpBoard.resolveStatusRules(statuses,prefs),work=new Set(resolved.workStatuses.split(',').filter(Boolean)),done=new Set(resolved.doneStatuses.split(',').filter(Boolean)),blocked=names(prefs.blockedStatusNames),unblock=names(prefs.unblockingStatusNames);
+  const calendar=JbpWorkCalendar.fromPrefs(prefs),hours=JbpWorkCalendar.clock(calendar,Math.min(now,...issues.map(i=>Date.parse(i.fields.created)).filter(Number.isFinite)),now);
   return issues.map(issue=>{
    const f=issue.fields,visits=timeline(issue,now),currentDone=done.has(String(f.status?.id)),created=Date.parse(f.created);
    const clipped=visits?.filter(v=>v.from<range.end),last=clipped?.at(-1),doneAtEnd=!!last&&done.has(last.status);
    // Moving between two terminal statuses is one completion, not a second delivery.
    let finish=null;if(doneAtEnd){let i=clipped.length-1;while(i>0&&done.has(clipped[i-1].status))i--;finish=clipped[i].from;}
    const workStart=clipped?.find(v=>work.has(v.status))?.from;
-   const durations={};for(const v of visits||[]){if(done.has(v.status))continue;const hours=Math.max(0,Math.min(v.to,range.end)-Math.max(v.from,range.start))/H;if(hours)durations[v.status]=(durations[v.status]||0)+hours;}
+   const durations={};for(const v of visits||[]){if(done.has(v.status))continue;const value=hours(Math.max(v.from,range.start),Math.min(v.to,range.end));if(value)durations[v.status]=(durations[v.status]||0)+value;}
    const blockers=(f.issuelinks||[]).filter(l=>l.inwardIssue&&String(l.type?.inward).trim().toLowerCase()==='is blocked by').map(l=>({key:l.inwardIssue.key,status:l.inwardIssue.fields?.status?.name||null}));
    const isBlocked=!currentDone&&blocked.includes(String(f.status?.name).toLowerCase());
-   return {key:issue.key,summary:f.summary||'',type:f.issuetype?.name||'Неизвестный тип',subtask:!!f.issuetype?.subtask,status:f.status?.name||'Неизвестный статус',statusId:String(f.status?.id||''),assignee:f.assignee?.displayName||null,done:currentDone,wip:!currentDone&&work.has(String(f.status?.id)),blocked:isBlocked,blockers,unblocked:isBlocked&&blockers.length>0&&blockers.every(b=>b.status&&unblock.includes(b.status.toLowerCase())),created:Number.isFinite(created)?created:null,historyKnown:!!visits,visits,ageHours:!currentDone&&visits?(now-visits.at(-1).from)/H:null,workAgeHours:!currentDone&&workStart!=null?(now-workStart)/H:null,completedAt:doneAtEnd&&finish>=range.start&&finish<range.end?finish:null,leadHours:doneAtEnd&&finish!=null?(finish-created)/H:null,cycleHours:doneAtEnd&&finish!=null&&workStart!=null&&workStart<=finish?(finish-workStart)/H:null,durations};
+   return {key:issue.key,summary:f.summary||'',type:f.issuetype?.name||'Неизвестный тип',subtask:!!f.issuetype?.subtask,status:f.status?.name||'Неизвестный статус',statusId:String(f.status?.id||''),assignee:f.assignee?.displayName||null,done:currentDone,wip:!currentDone&&work.has(String(f.status?.id)),blocked:isBlocked,blockers,unblocked:isBlocked&&blockers.length>0&&blockers.every(b=>b.status&&unblock.includes(b.status.toLowerCase())),created:Number.isFinite(created)?created:null,historyKnown:!!visits,visits,ageHours:!currentDone&&visits?hours(visits.at(-1).from,now):null,workAgeHours:!currentDone&&workStart!=null?hours(workStart,now):null,completedAt:doneAtEnd&&finish>=range.start&&finish<range.end?finish:null,leadHours:doneAtEnd&&finish!=null?hours(created,finish):null,cycleHours:doneAtEnd&&finish!=null&&workStart!=null&&workStart<=finish?hours(workStart,finish):null,durations};
   });
  }
  function aggregate(rows,range,ageDays=7,percentile=85){

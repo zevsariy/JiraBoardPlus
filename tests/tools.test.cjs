@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
-for(const file of ['reports-core','board-core','sprint-core','tools-core','sprint-client','tools-client'])require(`../src/${file}.js`);
+for(const file of ['reports-core','work-calendar-core','board-core','sprint-core','tools-core','sprint-client','tools-client'])require(`../src/${file}.js`);
 const T=JbpTools;
 test('refinement: overrides by type, disabled rules, zero estimate and inaccessible fields',()=>{
  const config={types:[{name:'*',checks:{estimate:true,team:true}},{name:'Bug',checks:{description:true}},{name:'Task',checks:{}}]};

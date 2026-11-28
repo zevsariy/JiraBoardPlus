@@ -1,3 +1,4 @@
+require('../src/work-calendar-core.js');
 const {test}=require('node:test'),assert=require('node:assert/strict');require('../src/analytics-core.js');require('../src/flow-insights-core.js');
 const D=86400000,m={id:'cycle',name:'Cycle',start:['2'],end:['3','5'],rule:'final',measure:'elapsed',created:false,counted:[],excluded:[],types:[],sle:0},statuses=[{id:'2',name:'Работа'},{id:'4',name:'Проверка'},{id:'3',name:'Done'},{id:'5',name:'Closed'}];
 const row=(key,visits,extra={})=>({key,type:'Story',summary:key,statusId:visits?.at(-1)?.status,status:'Текущий',visits,...extra});

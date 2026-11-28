@@ -17,7 +17,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   });
   const pages=await Promise.all(Array.from({length:10},async()=>{
    const page=await context.newPage();await page.goto('http://127.0.0.1/secure/RapidBoard.jspa?rapidView=7');
-   for(const f of ['board-core.js','active-board.js'])await page.addScriptTag({content:fs.readFileSync(path.join(__dirname,'../src',f),'utf8').replace("location.protocol!=='https:'","location.protocol!=='http:'")});
+   for(const f of ['work-calendar-core.js','board-core.js','active-board.js'])await page.addScriptTag({content:fs.readFileSync(path.join(__dirname,'../src',f),'utf8').replace("location.protocol!=='https:'","location.protocol!=='http:'")});
    return page;
   }));
   await Promise.all(pages.map(p=>p.waitForFunction(()=>document.querySelector('[data-jbp-board]')?.shadowRoot.getElementById('text').textContent.includes('обновлено'))));

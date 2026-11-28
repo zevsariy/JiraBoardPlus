@@ -1,3 +1,4 @@
+require('../src/work-calendar-core.js');
 const {test}=require('node:test'),assert=require('node:assert/strict');
 require('../src/analytics-core.js');require('../src/flow-insights-core.js');require('../src/metrics-export-core.js');
 const D=86400000,profile=JbpAnalytics.template('kanban',{workStatuses:'2',doneStatuses:'3'}),visits=[{status:'1',from:0,to:D},{status:'2',from:D,to:2*D},{status:'3',from:2*D,to:3*D}],input={data:{board:{id:2,name:'Demo <script>alert(1)</script>'},range:{start:0,end:3*D},loadedAt:new Date(3*D).toISOString(),statuses:[{id:'2',name:'Doing'},{id:'3',name:'Done'}],warnings:['Полная история не для всех задач']},rows:[{key:'D-1',summary:'<img src=x onerror=alert(1)> | **важно**',type:'Story',status:'Doing',blocked:true,visits},{key:'D-2',type:'Task',visits:null}],profile,datasets:[],baseUrl:'https://jira.example.com/context',filters:{type:'Story',subtasks:false}};

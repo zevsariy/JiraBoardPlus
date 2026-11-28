@@ -22,11 +22,12 @@ const assert = require('node:assert/strict');
         assert.ok(['last','total'].includes(url.searchParams.get('multiVisitBehavior'))); assert.equal(url.searchParams.get('viewFormat'), 'hours');
         data = { table: { body: { rows: [{ headerColumns: [{ id: 'issuekey', value: url.searchParams.get('issueKey') }], valueColumns: [{ id: '3', value: '9.5' }, { id: '4', value: '24' }, { id: '5', value: '-' }] }] } } };
       } else data = { fields: { updated: '2025-01-01', created: '2024-01-01', duedate: '2025-01-01', customfield_42: (()=>{const d=new Date();d.setDate(d.getDate()+5);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;})(), assignee: null, status: { id: '3', name: 'In progress', statusCategory: { key: 'indeterminate' } }, issuelinks: [] } };
+      if(data.fields&&url.searchParams.get('expand')==='changelog')data.changelog={startAt:0,total:0,histories:[]};
       if(data.fields&&!url.searchParams.get('fields')?.split(',').includes('customfield_42'))delete data.fields.customfield_42;
       await route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });
     });
     await page.goto('http://127.0.0.1/secure/RapidBoard.jspa?rapidView=7&view=work');
-    for (const file of ['ui-theme.js','jira-theme.js','board-core.js', 'active-board.js']) {
+    for (const file of ['ui-theme.js','jira-theme.js','work-calendar-core.js','board-core.js', 'active-board.js']) {
       let code = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8').replace("location.protocol!=='https:'", "location.protocol!=='http:'");
       await page.addScriptTag({ content: code });
     }
@@ -77,6 +78,13 @@ const assert = require('node:assert/strict');
     await page.evaluate(() => setBoardPrefs({daily:true,dueSoon:false,dueDateField:'customfield_42',nativeRefreshMode:'manual',flagged:false}));
     await page.locator('button.dueSoon').first().waitFor({state:'detached'});
     assert.equal(calls.length,beforeThreshold,'Toggling warnings does not request Jira');
+    const beforeWorking=calls.length;
+    await page.evaluate(()=>setBoardPrefs({age:true,source:'timepiece',workCalendarEnabled:true,workCalendarZone:'UTC',nativeRefreshMode:'manual'}));
+    await page.locator('button.age').first().waitFor();await page.waitForFunction(()=>[...document.querySelectorAll('[data-jbp-card]')].every(h=>h.shadowRoot.querySelector('button.age')?.textContent&&!h.shadowRoot.querySelector('button.age').textContent.includes('?')));
+    assert.equal(calls.slice(beforeWorking).filter(p=>p.includes('/tis/')).length,0,'Shared calendar uses issue history instead of another Timepiece request');
+    const firstHours=await page.locator('button.age').first().textContent(),beforeHoliday=calls.length;
+    await page.evaluate(()=>setBoardPrefs({age:true,source:'timepiece',workCalendarEnabled:true,workCalendarZone:'UTC',workCalendarHolidays:'2024-01-01',nativeRefreshMode:'manual'}));
+    assert.notEqual(await page.locator('button.age').first().textContent(),firstHours);assert.equal(calls.length,beforeHoliday,'Holiday edits recalculate cached history locally');
     await page.evaluate(() => setBoardPrefs({ visuals: false, daily: true, scope: true, age: true }));
     await page.locator('[data-jbp-card]').first().waitFor({ state: 'detached' });
     assert.equal(await page.locator('[data-jbp-added]').count(), 0);
