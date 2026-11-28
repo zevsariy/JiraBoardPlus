@@ -6,9 +6,19 @@ function fixture(){
  const lockQueues=new Map(),locks={request(name,fn){const p=(lockQueues.get(name)||Promise.resolve()).catch(()=>{}).then(fn);lockQueues.set(name,p);return p;}};
  const set=async values=>{if(fail)throw Error('quota');Object.assign(state,structuredClone(values));};
  const c=vm.createContext({URL,TextEncoder,crypto:require('node:crypto').webcrypto,navigator:{locks},serial:fn=>locks.request('serial',fn),JbpStorage:{transaction:fn=>locks.request('jbp-storage-commit',()=>fn({set}))},scheduleNext:async()=>{},syncContent:async()=>{},broadcastPrefs:async()=>{},chrome:{runtime:{id:'fixture',getURL:p=>'chrome-extension://fixture/'+p},permissions:{contains:async()=>permission},storage:{local:{get:async keys=>keys===null?structuredClone(state):Object.fromEntries((Array.isArray(keys)?keys:[keys]).filter(k=>k in state).map(k=>[k,structuredClone(state[k])]))},session:{get:async key=>({[key]:structuredClone(session[key])}),set:async values=>Object.assign(session,structuredClone(values)),remove:async key=>delete session[key]}}}});
- for(const n of ['connection','network-core','reports-core','work-calendar-core','board-core','board-workspace-core','sprint-core','tools-core','ai-core','control-core','roadmap-core','analytics-core','restore-core','restore-worker'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../src/'+n+'.js'),'utf8'),c);
+ for(const n of ['connection','network-core','reports-core','work-calendar-core','board-core','board-workspace-core','native-dashboard-core','sprint-core','tools-core','ai-core','control-core','roadmap-core','analytics-core','restore-core','restore-worker'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../src/'+n+'.js'),'utf8'),c);
  return {state,c,fail:()=>fail=true,deny:()=>permission=false,call:(op,extra={},tab=1)=>c.restoreMessage({op,...extra},{id:'fixture',url:'chrome-extension://fixture/restore.html',tab:{id:tab}}),archive:data=>({schema:'jira-board-plus/settings-archive/v1',baseUrl:root,data})};
 }
+
+test('native dashboard layout archive restores with fresh revision and preserves every unrelated setting',async()=>{
+ const f=fixture(),key='jbpNativeDashboard:'+encodeURIComponent(root)+':alice:7',C=f.c.JbpNativeDashboard;
+ const original={...C.profile(),revision:4,enabled:true,items:[{id:'11',width:12,newRow:false},{id:'12',width:4,newRow:true}]};f.state[key]=original;
+ const archive=f.c.JbpRestore.exportSettings(f.state);assert.equal(archive.data[key].items[1].newRow,true);
+ f.state[key]={...original,revision:8,enabled:false};const prefs=JSON.stringify(f.state.jbpBoardPrefs),plan=await f.call('inspect',{archive});await f.call('apply',{token:plan.token,selected:[key]});assert.equal(f.state[key].revision,9);assert.equal(f.state[key].enabled,true);assert.equal(JSON.stringify(f.state.jbpBoardPrefs),prefs);assert.equal(f.state.jbpAI.key,'secret');
+ const rollback=await f.call('inspect',{archive:f.state.jbpRestoreBackup});await f.call('apply',{token:rollback.token,selected:[key]});assert.equal(f.state[key].enabled,false);assert.equal(f.state[key].revision,10);
+ const foreign='jbpNativeDashboard:'+encodeURIComponent('https://other.example')+':alice:7';assert.deepEqual(Array.from((await f.call('inspect',{archive:f.archive({[foreign]:original})})).ignored),[foreign]);
+ await assert.rejects(f.call('inspect',{archive:f.archive({[key]:{...original,items:[{id:'11',width:99,newRow:false}]}})}),/размеры/);
+});
 test('restore applies only selected settings, preserving secrets, reports, snapshots and unknown keys',async()=>{
  const f=fixture(),before=structuredClone(f.state),plan=await f.call('inspect',{archive:f.archive({jbpBoardPrefs:{daily:false},jbpTheme:'light',[sprint]:{profile:{mode:'points',spField:'customfield_3'},snapshots:[{id:'overwrite'}]},jbpAI:{enabled:true,endpoint:'https://other.example/v1',model:'new',key:'injected'}})});
  assert.doesNotMatch(JSON.stringify(plan),/secret|injected/);assert.equal(plan.rows.find(r=>r.id==='jbpAI').after.enabled,false);

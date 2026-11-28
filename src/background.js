@@ -3,6 +3,7 @@ importScripts('composer-core.js', 'composer-store.js');
 importScripts('issue-assistant-core.js','issue-assistant-worker.js');
 importScripts('attention-core.js', 'attention-worker.js');
 importScripts('board-workspace-core.js', 'board-workspace-store.js');
+importScripts('native-dashboard-core.js', 'native-dashboard-store.js');
 importScripts('quick-navigation-core.js','quick-navigation-worker.js');
 importScripts('personal-archive-core.js', 'personal-archive-worker.js');
 importScripts('network-core.js', 'connection.js', 'reports-core.js', 'board-core.js', 'sprint-core.js', 'tools-core.js', 'tools-store.js', 'notes-core.js', 'ai-core.js');
@@ -34,12 +35,30 @@ async function syncContent(){
   await syncNativeRefresh(base,permitted);
   await syncJiraStyle(base,permitted);
   await syncComposer(base,permitted);
+  await syncNativeDashboard(base,permitted);
   await JbpAttentionWorker.schedule(base).catch(console.error);
   const matches=permitted?[base+'/secure/RapidBoard.jspa*',base+'/browse/*']:[];
   if(registered.length && JSON.stringify(registered[0].matches)===JSON.stringify(matches) && JSON.stringify(registered[0].js)===JSON.stringify(CONTENT_FILES))return;
   if(registered.length)await chrome.scripting.unregisterContentScripts({ids:['jbp-jira']});
   if(permitted)await chrome.scripting.registerContentScripts([{id:'jbp-jira',matches,js:CONTENT_FILES,runAt:'document_idle',persistAcrossSessions:true}]);
 }
+async function syncNativeDashboard(base,permitted){
+  const matches=permitted?[base+'/secure/Dashboard.jspa*']:[];
+  for(const entry of [{id:'jbp-native-dashboard-guard',js:['src/native-dashboard-guard.js'],world:'MAIN',runAt:'document_start'},{id:'jbp-native-dashboard',js:['src/runtime-messages.js','src/native-dashboard-core.js','src/native-dashboard.js'],world:'ISOLATED',runAt:'document_idle'}]){
+    const old=await chrome.scripting.getRegisteredContentScripts({ids:[entry.id]});
+    if(old.length&&JSON.stringify(old[0].matches)===JSON.stringify(matches)&&JSON.stringify(old[0].js)===JSON.stringify(entry.js)&&old[0].world===entry.world)continue;
+    if(old.length)await chrome.scripting.unregisterContentScripts({ids:[entry.id]});
+    if(permitted)await chrome.scripting.registerContentScripts([{...entry,matches,persistAcrossSessions:true}]);
+  }
+}
+// Deliver invalidations from trusted storage without exposing stored profiles to page scripts.
+chrome.storage.onChanged.addListener((changes,area)=>{
+  if(area!=='local')return;
+  for(const key of Object.keys(changes).filter(k=>k.startsWith('jbpNativeDashboard:'))){
+    let base,origin;try{base=decodeURIComponent(key.split(':')[1]);origin=new URL(base).origin;}catch{continue;}
+    chrome.tabs.query({url:origin+'/*'}).then(tabs=>Promise.allSettled(tabs.filter(t=>isJiraPage(t.url,base)).map(t=>chrome.tabs.sendMessage(t.id,{type:'nativeDashboardChanged',key,revision:changes[key].newValue?.revision})))).catch(()=>{});
+  }
+});
 async function syncComposer(base,permitted){
   const id='jbp-composer',matches=permitted?[base+'/*']:[],js=['src/runtime-messages.js','src/composer-core.js','src/composer-builder.js','src/composer.js','src/attention-content.js','src/quick-navigation-core.js','src/quick-navigation.js','src/issue-assistant-core.js','src/issue-assistant.js'];
   const old=await chrome.scripting.getRegisteredContentScripts({ids:[id]});
@@ -305,6 +324,11 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       fn=>globalThis.JbpStorage?JbpStorage.transaction(fn):serial(()=>fn(chrome.storage.local))))()
       .then(data=>reply({ok:true,data}),error=>reply({ok:false,error:error.message}));
     return true;
+  }
+  if (message.type === 'nativeDashboard') {
+    (async()=>JbpNativeDashboardStore.handle(message,sender,JbpConnection.from(await read()).baseUrl,
+      fn=>globalThis.JbpStorage ? JbpStorage.transaction(fn) : serial(()=>fn(chrome.storage.local))))()
+      .then(data=>reply({ok:true,data}),error=>reply({ok:false,error:error.message}));return true;
   }
   if (message.type === 'boardWorkspace') {
     (async()=>JbpBoardWorkspaceStore.handle(message,sender,JbpConnection.from(await read()).baseUrl,
