@@ -174,7 +174,7 @@
     drawCards();
   }
   function schedule(){if(!timer)timer=setTimeout(refresh,80);}
-  globalThis.JbpBoardWorkspace={update(id,rows,configuration){cacheBoard=String(id);cached=rows;config=configuration;schedule();}};
+  globalThis.JbpBoardWorkspace={navigationState(){return board&&!loading&&currentAccount()===account?{board,active:state.active,filters:{...filter}}:null;},navigationData(){return records.map(r=>({key:r.key,title:r.summary||''}));},activateView(id){if(loading||currentAccount()!==account||!state.views.some(v=>v.id===id))throw Error('Представление недоступно. Перечитайте личные настройки доски.');state={...state,active:id};filter=C.filters(state.views.find(v=>v.id===id).filters);viewOptions();inputs();drawCards();status('Представление применено в этой вкладке.');},update(id,rows,configuration){cacheBoard=String(id);cached=rows;config=configuration;schedule();}};
   new MutationObserver(changes=>{
     if(location.href!==lastURL||currentAccount()!==account){lastURL=location.href;schedule();return;}
     if(document.hidden)return;

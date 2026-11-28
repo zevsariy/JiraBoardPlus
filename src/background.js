@@ -2,6 +2,7 @@ importScripts('runtime-messages.js');
 importScripts('composer-core.js', 'composer-store.js');
 importScripts('attention-core.js', 'attention-worker.js');
 importScripts('board-workspace-core.js', 'board-workspace-store.js');
+importScripts('quick-navigation-core.js','quick-navigation-worker.js');
 importScripts('personal-archive-core.js', 'personal-archive-worker.js');
 importScripts('network-core.js', 'connection.js', 'reports-core.js', 'board-core.js', 'sprint-core.js', 'tools-core.js', 'tools-store.js', 'notes-core.js', 'ai-core.js');
 importScripts('network-worker.js', 'network-client.js');
@@ -39,7 +40,7 @@ async function syncContent(){
   if(permitted)await chrome.scripting.registerContentScripts([{id:'jbp-jira',matches,js:CONTENT_FILES,runAt:'document_idle',persistAcrossSessions:true}]);
 }
 async function syncComposer(base,permitted){
-  const id='jbp-composer',matches=permitted?[base+'/*']:[],js=['src/runtime-messages.js','src/composer.js','src/attention-content.js'];
+  const id='jbp-composer',matches=permitted?[base+'/*']:[],js=['src/runtime-messages.js','src/composer.js','src/attention-content.js','src/quick-navigation-core.js','src/quick-navigation.js'];
   const old=await chrome.scripting.getRegisteredContentScripts({ids:[id]});
   if(old.length&&JSON.stringify(old[0].matches)===JSON.stringify(matches)&&JSON.stringify(old[0].js)===JSON.stringify(js))return;
   if(old.length)await chrome.scripting.unregisterContentScripts({ids:[id]});
@@ -280,6 +281,12 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     };
     (['profileGet','snapshotList'].includes(message.op)?operation():serial(operation)).then(data=>reply({ok:true,data}),error=>reply({ok:false,error:error.message}));return true;
   }
+  if (message.type === 'quickNavigation') {
+    (async()=>JbpQuickNavigationWorker.handle(message,sender,JbpConnection.from(await read()).baseUrl,
+      fn=>globalThis.JbpStorage?JbpStorage.transaction(fn):serial(()=>fn(chrome.storage.local))))()
+      .then(data=>reply({ok:true,data}),error=>reply({ok:false,error:error.message}));
+    return true;
+  }
   if (message.type === 'personalArchive') {
     JbpPersonalArchiveWorker.handle(message,sender,fn=>globalThis.JbpStorage?JbpStorage.transaction(fn):serial(()=>fn(chrome.storage.local)))
       .then(data=>reply({ok:true,data}),error=>reply({ok:false,error:error.message}));
@@ -369,6 +376,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
 chrome.alarms.onAlarm.addListener(alarm => { if(alarm.name===JbpAttentionWorker.alarm){(async()=>JbpAttentionWorker.fire(JbpConnection.from(await read()).baseUrl,fn=>globalThis.JbpStorage?JbpStorage.transaction(fn):serial(()=>fn(chrome.storage.local))))().catch(console.error);return;} if ([ALARM, DUE_ALARM, 'jbp-now'].includes(alarm.name)) serial(tick).catch(console.error); });
 chrome.runtime.onInstalled.addListener(details => { serial(arm).catch(console.error); if(details?.reason==='install')chrome.tabs.create({url:chrome.runtime.getURL('onboarding.html')}).catch(console.error); });
 chrome.runtime.onStartup.addListener(() => { serial(async () => { await arm(); await tick(); }).catch(console.error); });
+chrome.tabs.onRemoved?.addListener(id=>{chrome.storage.session.remove('jbpNavigationPosition:'+id).catch(()=>{});});
 chrome.notifications.onClicked.addListener(id => { if(id===JbpAttentionWorker.notice){chrome.tabs.create({url:chrome.runtime.getURL('attention.html')});chrome.notifications.clear(id);return;} if (id.startsWith('jbp:')) { chrome.tabs.create({ url: chrome.runtime.getURL(id==='jbp:test'?'report.html':`report.html#${encodeURIComponent(id.slice(4))}`) }); chrome.notifications.clear(id); } });
 serial(arm).catch(console.error);
 

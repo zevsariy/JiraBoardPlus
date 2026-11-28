@@ -156,6 +156,16 @@ const assert = require('node:assert/strict');
     assert.equal(await worker.evaluate(()=>chrome.alarms.get('jbp-attention-due')),undefined);
     const undone=await archiveTab.evaluate(async()=>{const send=m=>chrome.runtime.sendMessage({type:'personalArchive',client:'smoke',...m}),p=await send({op:'undoInspect'});if(!p.ok)throw Error(p.error);return send({op:'apply',token:p.data.token,selected:p.data.rows.map(r=>({id:r.id,action:'undo'}))});});assert.equal(undone.ok,true);
     assert.equal(await worker.evaluate(()=>testNotices.filter(n=>n.id==='jbp-attention').length),1,'import and rollback never replay reminder');
+    const quick=await worker.evaluate(async()=>{
+      const sender={id:chrome.runtime.id,frameId:0,tab:{id:9001},url:'https://jira.example.com/jira/secure/RapidBoard.jspa?rapidView=7'},base='https://jira.example.com/jira';
+      const call=m=>JbpQuickNavigationWorker.handle({account:'offline-test',...m},sender,base,fn=>JbpStorage.transaction(fn));
+      const initial=await call({op:'get'});await call({op:'set',revision:initial.profile.revision,value:{...initial.profile,history:true,shortcut:'Alt+Shift+J'}});
+      await call({op:'visit',key:'DEMO-99',title:'Visited locally'});const result=await call({op:'get'});await call({op:'clear'});return result;
+    });assert.equal(quick.recents[0].key,'DEMO-99');assert.equal(quick.profile.shortcut,'Alt+Shift+J');
+    const navArchive=await archiveTab.evaluate(async()=>{
+      const send=m=>chrome.runtime.sendMessage({type:'personalArchive',client:'navigation-smoke',...m});const exported=await send({op:'export',accounts:['offline-test'],kinds:['navigation'],includeTexts:false});if(!exported.ok)throw Error(exported.error);
+      const archive=exported.data;archive.records[0].value.history=false;const p=await send({op:'inspect',archive});if(!p.ok)throw Error(p.error);const applied=await send({op:'apply',token:p.data.token,selected:[{id:p.data.rows[0].id,action:'replace'}]});if(!applied.ok)throw Error(applied.error);return archive;
+    });assert.equal(navArchive.schema,'jira-board-plus/personal-workspace/v2');assert.equal(navArchive.records.length,1);assert.ok(!JSON.stringify(navArchive).includes('Visited locally'));
     console.log('Extension smoke OK: manifest, worker, real alarms/storage/messages, personal queue, empty report, manual runs, diff and notification dispatch; mocked Jira and OS notification only.');
   } finally { await context.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
