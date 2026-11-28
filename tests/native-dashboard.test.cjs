@@ -29,7 +29,7 @@ test('worker verifies live dashboard/account, serializes revisions and leaves un
 
 test('legacy geometry upgrades in memory and row columns preserve independent rows and fractional placement',()=>{
  const legacy={version:1,revision:7,enabled:true,items:[{id:'1',width:12,newRow:false},...[2,3,4].map(id=>({id:String(id),width:4,newRow:false})),{id:'5',width:8,newRow:false},{id:'6',width:4,newRow:false}]},original=structuredClone(legacy);
- const migrated=C.profile(legacy);assert.equal(migrated.version,2);assert.equal(migrated.revision,7);assert.ok(migrated.items.every(x=>x.columns===12));assert.deepEqual(legacy,original);
+ const migrated=C.profile(legacy);assert.equal(migrated.version,3);assert.equal(migrated.revision,7);assert.ok(migrated.items.every(x=>x.columns===12));assert.deepEqual(legacy,original);
  assert.deepEqual(C.layout(migrated).rows.map(r=>r.items.map(x=>x.id)),[['1'],['2','3','4'],['5','6']]);
  const fifths=C.setColumns(migrated,'5',5);assert.deepEqual(fifths.items.slice(0,4),migrated.items.slice(0,4));assert.deepEqual(fifths.items.slice(4).map(x=>x.width),[3,2]);assert.equal(C.layout(fifths).rows[2].columns,5);
  const p={...C.profile(),items:[...Array.from({length:5},(_,i)=>({id:String(i+1),columns:5,width:1,newRow:false})),{id:'6',columns:5,width:2,newRow:true},{id:'7',columns:5,width:3,newRow:false},{id:'8',columns:7,width:7,newRow:false}]};
@@ -39,4 +39,13 @@ test('legacy geometry upgrades in memory and row columns preserve independent ro
  for(const columns of [0,13,1.5,'5'])assert.throws(()=>C.setColumns(p,'1',columns));
  for(const item of [{id:'1',columns:5,width:6,newRow:false},{id:'1',columns:0,width:1,newRow:false}])assert.throws(()=>C.profile({...p,items:[item]}));
  assert.throws(()=>C.profile({...legacy,items:[{id:'1',width:5,newRow:false}]}));
+});
+
+test('personal heights are bounded, opt-in for legacy layouts, and survive moves and column changes',()=>{
+ const item={id:'1',columns:5,width:2,newRow:false},p={version:3,revision:0,enabled:true,items:[{...item,height:420},{...item,id:'2',width:3,height:900}]};
+ for(const version of [1,2]){const old={version,revision:4,enabled:true,items:[{id:'1',width:4,newRow:false}]},before=structuredClone(old);assert.equal(C.profile(old).items[0].height,undefined);assert.deepEqual(old,before);}
+ assert.deepEqual(C.setColumns(p,'1',7).items.map(x=>x.height),[420,900]);assert.equal(C.move(p,'2','1').items[0].height,900);assert.equal(C.reconcile(p,[{id:'1'},{id:'3',width:6}]).items[0].height,420);
+ assert.equal(C.profile({...p,items:[{...item,height:null}]}).items[0].height,undefined);
+ for(const height of [0,119,3001,150.5,'400',Infinity,NaN])assert.throws(()=>C.profile({...p,items:[{...item,height}]}),/Высота/);
+ for(const height of [120,3000])assert.equal(C.profile({...p,items:[{...item,height}]}).items[0].height,height);
 });

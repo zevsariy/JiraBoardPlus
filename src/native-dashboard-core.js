@@ -9,10 +9,10 @@ globalThis.JbpNativeDashboard=(()=>{
   if(ids.length&&meta&&ids[0]!==meta)return null;
   return ids[0]||meta||null;
  }
- function profile(v={version:2,revision:0,enabled:false,items:[]}){
-  if(!v||![1,2].includes(v.version)||!Number.isSafeInteger(v.revision)||v.revision<0||typeof v.enabled!=='boolean'||!Array.isArray(v.items)||v.items.length>100)throw Error('Некорректная личная раскладка дашборда.');
-  const seen=new Set(),items=v.items.map(x=>{const columns=v.version===1?12:(x?.columns??12);if(!x||!validId(x.id)||seen.has(x.id)||!Number.isInteger(columns)||columns<1||columns>12||!Number.isInteger(x.width)||x.width<1||x.width>columns||v.version===1&&![4,6,8,12].includes(x.width)||typeof x.newRow!=='boolean')throw Error('Некорректные размеры или повторяющиеся ID гаджетов.');seen.add(x.id);return {id:x.id,width:x.width,columns,newRow:x.newRow};});
-  return {version:2,revision:v.revision,enabled:v.enabled,items};
+ function profile(v={version:3,revision:0,enabled:false,items:[]}){
+  if(!v||![1,2,3].includes(v.version)||!Number.isSafeInteger(v.revision)||v.revision<0||typeof v.enabled!=='boolean'||!Array.isArray(v.items)||v.items.length>100)throw Error('Некорректная личная раскладка дашборда.');
+  const seen=new Set(),items=v.items.map(x=>{const columns=v.version===1?12:(x?.columns??12);if(!x||!validId(x.id)||seen.has(x.id)||!Number.isInteger(columns)||columns<1||columns>12||!Number.isInteger(x.width)||x.width<1||x.width>columns||v.version===1&&![4,6,8,12].includes(x.width)||typeof x.newRow!=='boolean')throw Error('Некорректные размеры или повторяющиеся ID гаджетов.');const height=v.version===3?(x.height??null):null;if(height!==null&&(!Number.isInteger(height)||height<120||height>3000))throw Error('Высота содержимого должна быть целым числом от 120 до 3000 px.');seen.add(x.id);return {id:x.id,width:x.width,columns,newRow:x.newRow,...(height===null?{}:{height})};});
+  return {version:3,revision:v.revision,enabled:v.enabled,items};
  }
  // Rows are derived from the visible sequence. Gadgets never need DOM wrappers or reparenting.
  function layout(value,visible){
