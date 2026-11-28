@@ -8,7 +8,7 @@ globalThis.JbpAnalytics=(()=>{
  function metric(input){
   if(!input||typeof input.name!=='string'||!input.name.trim()||input.name.length>80)throw Error('Название метрики: от 1 до 80 символов.');
   const m={id:String(input.id||''),name:input.name.trim(),start:ids(input.start||[]),end:ids(input.end||[]),created:input.created===true,rule:input.rule||'final',measure:input.measure||'elapsed',counted:ids(input.counted||[]),excluded:ids(input.excluded||[]),types:input.types||[],sle:Number(input.sle??0)};
-  if(!/^[\w-]{1,80}$/.test(m.id)||m.id.startsWith('hist-')||['process-map','throughput','aging','cfd','wip','velocity','plan','burnup','burndown'].includes(m.id))throw Error('Некорректный идентификатор метрики.');
+  if(!/^[\w-]{1,80}$/.test(m.id)||m.id.startsWith('hist-')||['process-map','cross-statistics','throughput','aging','cfd','wip','velocity','plan','burnup','burndown'].includes(m.id))throw Error('Некорректный идентификатор метрики.');
   if(!m.created&&!m.start.length||!m.end.length)throw Error('Выберите хотя бы один начальный и конечный статус.');
   if(m.start.some(id=>m.end.includes(id)))throw Error('Начальные и конечные статусы не должны совпадать.');
   if(!['final','first','each'].includes(m.rule)||!['elapsed','statuses'].includes(m.measure))throw Error('Выберите правило возвратов и способ расчёта.');
@@ -18,20 +18,46 @@ globalThis.JbpAnalytics=(()=>{
   if(!Number.isFinite(m.sle)||m.sle<0||m.sle>100000)throw Error('Ориентир SLE: от 0 до 100000 часов; 0 — автоматически по P85.');
   return m;
  }
+ function layout(input={}){
+  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length>60)throw Error('Раскладка: не более 60 блоков.');
+  return Object.fromEntries(Object.entries(input).map(([id,value])=>{
+   if(!/^[-\w]{1,100}$/.test(id)||['__proto__','constructor','prototype'].includes(id)||!value||typeof value!=='object'||Array.isArray(value)||![4,6,8,12].includes(value.width)||typeof value.newRow!=='boolean')throw Error('Раскладка: выберите допустимую ширину и начало ряда.');
+   return [id,{width:value.width,newRow:value.newRow}];
+  }));
+ }
+ function crossConfig(input={}){
+  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Некорректная настройка перекрёстной статистики.');
+  const c={row:input.row||'type',column:input.column||'status',scope:input.scope||'all',measure:input.measure||'count',types:input.types||[]};
+  if(!['type','status','assignee'].includes(c.row)||!['type','status','assignee'].includes(c.column)||c.row===c.column||!['all','created','completed'].includes(c.scope)||!['count','median','p85'].includes(c.measure)||!Array.isArray(c.types)||c.types.length>50||c.types.some(v=>typeof v!=='string'||!v||v.length>100))throw Error('Перекрёстная статистика: выберите разные оси, выборку и показатель.');
+  return {...c,types:[...new Set(c.types)]};
+ }
+ function cross(rows,input,range,result){
+  const config=crossConfig(input),completed=new Map();
+  for(const sample of result?.samples||[]){const previous=completed.get(sample.key);if(!previous||sample.completedAt>previous.completedAt)completed.set(sample.key,sample);}
+  const eligible=[...new Map(rows.filter(r=>!config.types.length||config.types.includes(r.type)).map(r=>[r.key,r])).values()],selected=eligible.filter(r=>config.scope==='created'?Number.isFinite(r.created)&&r.created>=range.start&&r.created<range.end:config.scope==='completed'?completed.has(r.key):true);
+  const dimension=(r,key)=>{const value=key==='type'?r.type:key==='status'?r.status:r.assignee,id=key==='type'?r.typeId:key==='status'?r.statusId:r.assigneeId;return {id:JSON.stringify(value==null||value===''?null:id!=null&&id!==''?['id',String(id)]:['label',value]),label:value==null||value===''?'Не задано':String(value)};};
+  const rowGroups=new Map(),columnGroups=new Map(),cells=new Map();
+  for(const issue of selected){const a=dimension(issue,config.row),b=dimension(issue,config.column);rowGroups.set(a.id,a);columnGroups.set(b.id,b);const key=JSON.stringify([a.id,b.id]);if(!cells.has(key))cells.set(key,[]);cells.get(key).push(issue);}
+  if(rowGroups.size>30||columnGroups.size>20)throw Error('Слишком много групп (максимум 30 строк × 20 столбцов). Сузьте выборку или смените оси.');
+  const summarizeCell=items=>{const values=items.map(r=>completed.get(r.key)?.value).filter(Number.isFinite),stats=summarize(values);return {count:items.length,known:values.length,value:config.measure==='count'?items.length:config.measure==='median'?stats.median:stats.p85,items};};
+  const columns=[...columnGroups.values()].sort((a,b)=>a.label.localeCompare(b.label)||a.id.localeCompare(b.id)),table=[...rowGroups.values()].sort((a,b)=>a.label.localeCompare(b.label)||a.id.localeCompare(b.id)).map(row=>{const rowCells=columns.map(col=>summarizeCell(cells.get(JSON.stringify([row.id,col.id]))||[]));return {...row,cells:rowCells,total:summarizeCell(rowCells.flatMap(c=>c.items))};});
+  return {config,columns,rows:table,totals:columns.map((_,i)=>summarizeCell(table.flatMap(r=>r.cells[i].items))),total:summarizeCell(selected),excluded:eligible.length-selected.length,metric:result?.metric?.name||'Основной процесс'};
+ }
  function profile(input){
   if(!input||input.schema!==1||!Array.isArray(input.metrics)||!input.metrics.length||input.metrics.length>MAX_METRICS)throw Error('Профиль должен содержать от 1 до 20 метрик.');
   if(input.revision!=null&&(!Number.isSafeInteger(input.revision)||input.revision<1))throw Error('Некорректная версия профиля.');
   const metrics=input.metrics.map(metric);if(new Set(metrics.map(m=>m.id)).size!==metrics.length)throw Error('Идентификаторы метрик повторяются.');
-  const p={schema:1,revision:Number(input.revision)||1,template:input.template==='scrum'?'scrum':'kanban',calendar:calendar(input.calendar),metrics,primary:String(input.primary||metrics[0].id),hidden:input.hidden||[],order:input.order||[],views:input.views||[],statusRoles:input.statusRoles||{}};
+  const p={schema:1,revision:Number(input.revision)||1,template:input.template==='scrum'?'scrum':'kanban',calendar:calendar(input.calendar),metrics,primary:String(input.primary||metrics[0].id),hidden:input.hidden||[],order:input.order||[],views:input.views||[],statusRoles:input.statusRoles||{},layout:layout(input.layout),cross:crossConfig(input.cross)};
   if(!p.statusRoles||typeof p.statusRoles!=='object'||Array.isArray(p.statusRoles)||Object.keys(p.statusRoles).length>200||Object.entries(p.statusRoles).some(([id,role])=>!/^\d+$/.test(id)||!['active','wait','unknown'].includes(role)))throw Error('Роли статусов: выберите активную работу, ожидание или не задано.');
   if(!metrics.some(m=>m.id===p.primary))throw Error('Основная метрика не найдена.');
   for(const list of [p.hidden,p.order])if(!Array.isArray(list)||list.length>50||list.some(x=>typeof x!=='string'||!/^[-\w]{1,100}$/.test(x)))throw Error('Некорректный список графиков.');
   if(!Array.isArray(p.views)||p.views.length>10||p.views.some(v=>!v||typeof v.name!=='string'||!v.name.trim()||v.name.length>60||!Array.isArray(v.hidden)||!Array.isArray(v.order)||[...v.hidden,...v.order].some(x=>typeof x!=='string'||!/^[-\w]{1,100}$/.test(x))||v.hidden.length>50||v.order.length>50))throw Error('Можно сохранить до 10 представлений с названием до 60 символов.');
+  p.views=p.views.map(v=>({...v,...(v.layout!==undefined?{layout:layout(v.layout)}:{}),...(v.cross!==undefined?{cross:crossConfig(v.cross)}:{})}));
   return p;
  }
  function template(mode,rules){
   const start=String(rules.workStatuses||'').split(',').filter(Boolean),end=String(rules.doneStatuses||'').split(',').filter(Boolean);
-  return {schema:1,revision:1,template:mode==='scrum'?'scrum':'kanban',calendar:calendar(),primary:'cycle',hidden:[],order:mode==='scrum'?['velocity','plan','burnup','burndown','cycle','process-map','throughput','aging','cfd','wip']:['cycle','process-map','throughput','aging','cfd','wip'],views:[],metrics:[{id:'cycle',name:'Cycle Time',start,end,created:false,rule:'final',measure:'elapsed',counted:[],excluded:[],types:[],sle:0},{id:'lead',name:'Lead Time',start:[],end,created:true,rule:'final',measure:'elapsed',counted:[],excluded:[],types:[],sle:0}].filter(m=>m.id==='cycle'||end.length)};
+  return {schema:1,revision:1,layout:{},cross:crossConfig(),template:mode==='scrum'?'scrum':'kanban',calendar:calendar(),primary:'cycle',hidden:[],order:mode==='scrum'?['velocity','plan','burnup','burndown','cycle','process-map','throughput','aging','cfd','wip']:['cycle','process-map','throughput','aging','cfd','wip'],views:[],metrics:[{id:'cycle',name:'Cycle Time',start,end,created:false,rule:'final',measure:'elapsed',counted:[],excluded:[],types:[],sle:0},{id:'lead',name:'Lead Time',start:[],end,created:true,rule:'final',measure:'elapsed',counted:[],excluded:[],types:[],sle:0}].filter(m=>m.id==='cycle'||end.length)};
  }
  function intervals(visits,m,cutoff){
   if(!visits?.length)return {complete:[],active:null};
@@ -91,5 +117,5 @@ globalThis.JbpAnalytics=(()=>{
   for(const at of dates){let total=0,completed=0,unknown=0;const rows=[];for(const source of sources){const inSprint=member(source,at);if(inSprint==null){unknown++;continue;}if(!inSprint)continue;total++;rows.push(source.row);const visit=source.visits.filter(v=>v.from<=at).at(-1);if(!visit){unknown++;continue;}if(done.has(visit.status))completed++;}points.push({at,label:new Date(at).toISOString().slice(5,10),total:unknown?null:total,done:unknown?null:completed,remaining:unknown?null:total-completed,unknown,rows});}
   return points;
  }
- return {H,DAY,calendar,metric,profile,template,clock,intervals,summarize,calculate,history,histogram,sprintIds,sprintHistory};
+ return {H,DAY,layout,crossConfig,cross,calendar,metric,profile,template,clock,intervals,summarize,calculate,history,histogram,sprintIds,sprintHistory};
 })();

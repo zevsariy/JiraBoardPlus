@@ -16,6 +16,13 @@ const assert = require('node:assert/strict');
     // No configured queries, so startup must not contact Jira.
     const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker', { timeout: 10000 });
     await worker.evaluate(()=>{chrome.permissions.contains=async()=>true;return chrome.storage.local.set({jbpReportsV1:{baseUrl:'https://jira.example.com',queries:[],results:{},jobs:{},context:'',noticeError:'',fieldNames:{}}});});
+    const layoutRace=await worker.evaluate(async()=>{
+      const key='jbpDashboard:'+encodeURIComponent('https://jira.example.com')+':123:analytics',sender={id:chrome.runtime.id,tab:{id:9002},frameId:0,url:'https://jira.example.com/secure/Dashboard.jspa'},value=JbpAnalytics.template('kanban',{workStatuses:'2',doneStatuses:'3'});
+      value.layout={cycle:{width:12,newRow:true}};value.cross={row:'type',column:'status',types:['Bug'],measure:'count',scope:'all'};
+      const results=await Promise.allSettled([1,2].map(()=>embeddedMessage({type:'embeddedStore',op:'set',key,value},sender)));
+      const saved=(await chrome.storage.local.get(key))[key];return {statuses:results.map(r=>r.status).sort(),error:results.find(r=>r.status==='rejected')?.reason.message,saved};
+    });
+    assert.deepEqual(layoutRace.statuses,['fulfilled','rejected']);assert.match(layoutRace.error,/другой вкладке/);assert.equal(layoutRace.saved.layout.cycle.width,12);assert.deepEqual(layoutRace.saved.cross.types,['Bug']);
     const page = await context.newPage();
     await page.goto(worker.url().replace('src/background.js', 'report.html'));
     await page.locator('#empty').waitFor({ timeout: 10000 });

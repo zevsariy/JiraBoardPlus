@@ -4,6 +4,29 @@ require('../src/board-core.js');require('../src/dashboard-core.js');require('../
 const A=JbpAnalytics,H=A.H,D=A.DAY,at=s=>Date.parse(s+'Z');
 const m={id:'dev',name:'Разработка',start:['2'],end:['3','4'],rule:'final',created:false,measure:'elapsed',excluded:[],counted:[],types:[],sle:0};
 const visits=[{status:'1',from:0,to:D},{status:'2',from:D,to:3*D},{status:'3',from:3*D,to:4*D},{status:'4',from:4*D,to:5*D},{status:'2',from:5*D,to:6*D},{status:'3',from:6*D,to:8*D}];
+test('personal layout migrates old profiles and validates saved views without resetting metrics',()=>{
+ const old=A.template('kanban',{workStatuses:'2',doneStatuses:'3'});delete old.layout;delete old.cross;
+ old.views=[{name:'Old',hidden:['aging'],order:['cycle']}];const migrated=A.profile(old);
+ assert.deepEqual(migrated.layout,{});assert.equal(migrated.cross.measure,'count');assert.equal(migrated.views[0].layout,undefined);assert.deepEqual(migrated.metrics,old.metrics);
+ const layout={cycle:{width:12,newRow:false},aging:{width:4,newRow:true}},cross={row:'type',column:'assignee',types:['Bug'],measure:'median'};
+ const saved=A.profile({...old,layout,cross,views:[{...old.views[0],layout,cross}]});assert.deepEqual(saved.views[0].layout,layout);assert.equal(saved.views[0].cross.measure,'median');
+ for(const layout of [null,[],{cycle:{width:5,newRow:false}},{cycle:{width:4,newRow:'yes'}},JSON.parse('{"__proto__":{"width":4,"newRow":false}}')])assert.throws(()=>A.profile({...old,layout}));
+ for(const cross of [null,[],{row:'type',column:'type'},{measure:'sum'},{types:['']}])assert.throws(()=>A.profile({...old,cross}));
+});
+test('cross statistics deduplicate tasks, filter periods and compute totals from last completed passages',()=>{
+ const rows=[{key:'A',type:'Feature',status:'Done',created:0},{key:'B',type:'Bug',status:'Done',created:D},{key:'C',type:'Bug',status:'Doing',created:2*D},{key:'D',type:'Bug',status:'Doing',created:3*D}];
+ const range={start:D,end:3*D},result={metric:m,samples:[{key:'A',completedAt:D,value:100},{key:'A',completedAt:2*D,value:0},{key:'B',completedAt:2*D,value:10},{key:'C',completedAt:2*D,value:20}]};
+ let c=A.cross([...rows,rows[0]],{},range,result);assert.equal(c.total.count,4);assert.equal(c.total.known,3);assert.equal(c.rows.find(r=>r.label==='Bug').total.count,3);
+ c=A.cross(rows,{measure:'median'},range,result);assert.equal(c.total.value,10);assert.equal(c.rows.find(r=>r.label==='Feature').total.value,0);assert.equal(c.rows.find(r=>r.label==='Bug').total.value,15);
+ assert.equal(A.cross(rows,{scope:'created'},range,result).total.count,2);assert.equal(A.cross(rows,{scope:'completed'},range,result).total.count,3);
+ assert.equal(A.cross(rows,{types:['Feature'],measure:'p85'},range,result).total.value,0);
+ c=A.cross([rows[3]],{measure:'median'},range,result);assert.equal(c.total.value,null);assert.equal(c.total.known,0);
+});
+test('cross grouping separates same-name IDs and missing dimensions, rejects excessive groups',()=>{
+ const rows=[{key:'A',type:'Bug',assignee:'Alex',assigneeId:'1'},{key:'B',type:'Bug',assignee:'Alex',assigneeId:'2'},{key:'C',type:'Bug',assignee:null},{key:'D',type:'Bug',assignee:'1'}];
+ const config={column:'assignee'},range={start:0,end:D};const c=A.cross(rows,config,range,{});assert.equal(c.columns.length,4);assert.equal(c.total.count,4);assert.ok(c.columns.some(c=>c.label==='Не задано'));
+ assert.throws(()=>A.cross(Array.from({length:21},(_,i)=>({key:String(i),type:'Bug',assignee:String(i)})),config,range,{}),/Слишком много групп/);
+});
 test('metric rules: terminal group, first/final/each, reopening and boundary cutoffs',()=>{
  assert.deepEqual(A.intervals(visits,m,5*D),{complete:[{from:D,to:3*D}],active:null});
  assert.deepEqual(A.intervals(visits,m,6*D),{complete:[],active:D});
