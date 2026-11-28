@@ -55,3 +55,23 @@ test('scoped templates round-trip criteria and variables, distinguish names acro
  const out=await h.call({op:'export',accounts:[account],kinds:['template'],includeTexts:true});const value=out.records.find(r=>r.value.id==='scoped').value;assert.equal(value.criteria,'Acceptance');assert.equal(value.description,'{{Goal}}');assert.equal(value.project,'D');
  const u=await h.call({op:'undoInspect'});await h.call({op:'apply',token:u.token,selected:[{id:u.rows[0].id,action:'undo'}]});assert.equal(h.all()[ck].templates.length,1);assert.deepEqual(h.all().jbpBoardPrefs,{daily:true});
 });
+
+test('AI archives require explicit result/text/source selection and retain legacy compatibility',()=>{
+ require('../src/issue-assistant-core.js');const ik=JbpIssueAssistant.key(base,account),r={id:'ai',key:'D-1',revision:1,at:100,state:'ready',text:'Answer secret',payload:JbpIssueAssistant.payload({key:'D-1',summary:'Source secret',description:'Original secret',source:'page'},'rewrite','Criteria secret')},all={...fixture(),[ik]:{items:[r]}};
+ assert.throws(()=>C.exportArchive(all,base,[account],['ai'],false,[JSON.stringify([account,'ai'])]),/явно/);assert.throws(()=>C.exportArchive(all,base,[account],['ai'],true),/Выберите результаты/);
+ const a=C.exportArchive(all,base,[account],['ai'],true,[JSON.stringify([account,'ai'])],false);assert.equal(a.schema,'jira-board-plus/personal-workspace/v3');assert.ok(JSON.stringify(a).includes('Answer secret'));assert.ok(!JSON.stringify(a).includes('Original secret'));assert.ok(!JSON.stringify(a).includes('Source secret'));assert.ok(!JSON.stringify(a).includes('Criteria secret'));assert.equal(a.records[0].value.payload,null);assert.equal(C.parse(a,base)[0].value.task,'rewrite');
+ const full=C.exportArchive(all,base,[account],['ai'],true,[JSON.stringify([account,'ai'])],true);assert.equal(full.records[0].value.payload.issue.description,'Original secret');
+ for(const schema of ['jira-board-plus/personal-workspace/v1','jira-board-plus/personal-workspace/v2']){assert.equal(C.parse({schema,base,records:[]},base).length,0);assert.throws(()=>C.parse({...a,schema},base));}
+});
+
+test('AI import and rollback never reactivate publication; in-flight records and stale previews are blocked',async()=>{
+ require('../src/issue-assistant-core.js');require('../src/issue-assistant-worker.js');const I=JbpIssueAssistant,ik=I.key(base,account),make=(id,state='ready')=>({id,key:'D-1',revision:1,at:100,state,text:'Answer '+id,payload:I.payload({key:'D-1',summary:'Source',description:'Original',source:'page'},'rewrite','rules')});
+ const h=harness({...fixture(),[ik]:{items:[make('old'),make('untouched'),make('published','published')]}}),row=value=>({kind:'ai',account,value});
+ const p=await h.call({op:'inspect',archive:archive([row({...make('old'),text:'Imported'}),row(make('new')),row({...make('published'),text:'Older ready state'})])});await h.call({op:'apply',token:p.token,selected:p.rows.map(r=>({id:r.id,action:r.status==='new'?'add':'replace'}))});let items=h.all()[ik].items;assert.equal(items.find(x=>x.id==='old').state,'restored');assert.equal(items.find(x=>x.id==='published').restoredState,'published');assert.equal(items.find(x=>x.id==='untouched').state,'ready');
+ const sender={id:'ext',frameId:0,tab:{id:1},url:base+'/browse/D-1'};global.JbpNetwork={fetch:()=>{throw Error('Network forbidden');}};
+ for(const r of items.filter(x=>x.state==='restored'))await assert.rejects(JbpIssueAssistantWorker.handle({op:'publish',key:'D-1',account,id:r.id,revision:r.revision,text:r.text},sender,base,()=>{throw Error('Unexpected write');}),/Публикация уже/);
+ const u=await h.call({op:'undoInspect'});await h.call({op:'apply',token:u.token,selected:u.rows.map(r=>({id:r.id,action:'undo'}))});items=h.all()[ik].items;assert.equal(items.find(x=>x.id==='old').state,'restored');assert.equal(items.find(x=>x.id==='old').text,'Answer old');assert.equal(items.find(x=>x.id==='untouched').state,'ready');assert.equal(items.some(x=>x.id==='new'),false);
+ for(const state of ['pending','unknown','analyzing']){h.all()[ik].items=[make('busy',state)];const preview=await h.call({op:'inspect',archive:archive([row({...make('busy'),text:'Import'})])});assert.equal(preview.rows[0].status,'blocked');await assert.rejects(h.call({op:'apply',token:preview.token,selected:[{id:'0',action:'replace'}]}));}
+ h.all()[ik].items=[make('old')];const stale=await h.call({op:'inspect',archive:archive([row({...make('old'),text:'Import'})])});h.all()[ik].items[0].revision++;await assert.rejects(h.call({op:'apply',token:stale.token,selected:[{id:'0',action:'replace'}]}),/изменились/);
+ assert.deepEqual(h.all().jbpBoardPrefs,{daily:true});
+});

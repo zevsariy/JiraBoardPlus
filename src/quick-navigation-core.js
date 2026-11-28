@@ -1,5 +1,5 @@
 globalThis.JbpQuickNavigation = (() => {
- const modules={control:'Контроль команды',metrics:'Метрики',roadmap:'Роадмэп',report:'JQL-отчёты',tools:'Подготовка к refinement',diagnostics:'Диагностика Jira',settings:'Настройки',help:'Справка',onboarding:'Первоначальная настройка',attention:'Личная очередь','personal-workspace':'Архив личного пространства',restore:'Восстановление настроек'};
+ const modules={'issue-library':'Библиотека результатов ИИ',control:'Контроль команды',metrics:'Метрики',roadmap:'Роадмэп',report:'JQL-отчёты',tools:'Подготовка к refinement',diagnostics:'Диагностика Jira',settings:'Настройки',help:'Справка',onboarding:'Первоначальная настройка',attention:'Личная очередь','personal-workspace':'Архив личного пространства',restore:'Восстановление настроек'};
  const shortcuts=['','Alt+Shift+J','Alt+Shift+K','Control+Alt+J','Meta+Shift+J'];
  const empty=()=>({version:1,revision:0,history:false,restorePosition:true,shortcut:''});
  function profile(v=empty()){if(!v||v.version!==1||!Number.isSafeInteger(v.revision)||v.revision<0||typeof v.history!=='boolean'||typeof v.restorePosition!=='boolean'||!shortcuts.includes(v.shortcut))throw Error('Некорректные настройки навигации.');return {version:1,revision:v.revision,history:v.history,restorePosition:v.restorePosition,shortcut:v.shortcut};}

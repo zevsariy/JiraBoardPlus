@@ -6,17 +6,17 @@ globalThis.JbpPersonalArchiveWorker = (() => {
   if(typeof m.client!=='string'||!/^[\w-]{1,80}$/.test(m.client))throw Error('Перезагрузите страницу архива.');
   const sessionKey='jbpPersonalPreview:'+m.client,all=await chrome.storage.local.get(null),base=JbpConnection.from(all.jbpReportsV1).baseUrl;
   if(!base)throw Error('Сначала настройте адрес Jira. Архив не меняет подключение.');
-  if(m.op==='list'){const records=C.readRecords(all,base);return {base,accounts:[...new Set(records.map(r=>r.account))],counts:Object.fromEntries(C.kinds.map(k=>[k,records.filter(r=>r.kind===k).length])),backup:!!all[BACKUP]&&!all[BACKUP].rolledBack};}
-  if(m.op==='export')return C.exportArchive(all,base,m.accounts,m.kinds,m.includeTexts);
+  if(m.op==='list'){const records=C.readRecords(all,base);return {base,accounts:[...new Set(records.map(r=>r.account))],ai:records.filter(r=>r.kind==='ai').map(r=>({account:r.account,id:r.value.id,key:r.value.key,at:r.value.at,state:r.value.state})),counts:Object.fromEntries(C.kinds.map(k=>[k,records.filter(r=>r.kind===k).length])),backup:!!all[BACKUP]&&!all[BACKUP].rolledBack};}
+  if(m.op==='export')return C.exportArchive(all,base,m.accounts,m.kinds,m.includeTexts,m.aiSelected,m.includeAISources);
   if(['inspect','undoInspect'].includes(m.op)){
    let rows,backupId;
    if(m.op==='inspect')rows=C.rows(C.parse(m.archive,base),all,base);
-   else {const b=all[BACKUP];if(!b||b.rolledBack||b.base!==base)throw Error('Нет доступной копии для отката этой Jira.');backupId=b.id;rows=[];for(const [key,v]of Object.entries(b.keys)){const same=await hash(all[key])===v.afterHash;const parts=key.split(':'),label=decodeURIComponent(parts[2])+' · '+(parts[0]==='jbpQuickNavigation'?'Настройки навигации':parts[0]==='jbpComposer'?'Черновики и шаблоны':parts[0]==='jbpAttention'?'Очередь и напоминания':'Представления доски '+parts[3]);rows.push({id:String(rows.length),key,label,before:all[key]||null,after:C.undo(key,v.before,all[key],v.after),status:same?'rollback':'blocked',blocked:same?'':'Раздел изменён после импорта. Откат не затронет новые изменения; этот раздел недоступен.'});}}
+   else {const b=all[BACKUP];if(!b||b.rolledBack||b.base!==base)throw Error('Нет доступной копии для отката этой Jira.');backupId=b.id;rows=[];for(const [key,v]of Object.entries(b.keys)){const same=await hash(all[key])===v.afterHash;const parts=key.split(':'),label=decodeURIComponent(parts[2])+' · '+(parts[0]==='jbpIssueAssistant'?'Результаты ИИ':parts[0]==='jbpQuickNavigation'?'Настройки навигации':parts[0]==='jbpComposer'?'Черновики и шаблоны':parts[0]==='jbpAttention'?'Очередь и напоминания':'Представления доски '+parts[3]);rows.push({id:String(rows.length),key,label,before:all[key]||null,after:C.undo(key,v.before,all[key],v.after),status:same?'rollback':'blocked',blocked:same?'':'Раздел изменён после импорта. Откат не затронет новые изменения; этот раздел недоступен.'});}}
    for(const row of rows)row.hash=await hash(all[row.key]);
    const token=crypto.randomUUID(),plan={token,base,at:Date.now(),owner:sender.documentId||null,rows,mode:m.op,backupId:backupId||null};
    if(JSON.stringify(plan).length>C.MAX*3)throw Error('Предпросмотр слишком большой. Выберите меньший архив.');
    await chrome.storage.session.set({[sessionKey]:plan});
-   return {token,mode:m.op,rows:rows.map(({record,hash,...row})=>row),reminders:'Восстановленные напоминания приостановлены. Сохранённая дата будет показана в очереди.'};
+   return {token,mode:m.op,rows:rows.map(({record,hash,...row})=>row),reminders:'Восстановленные результаты ИИ заблокированы для публикации. Восстановленные напоминания приостановлены. Сохранённая дата будет показана в очереди.'};
   }
   if(m.op!=='apply')throw Error('Неизвестная операция архива.');
   return tx(async raw=>{

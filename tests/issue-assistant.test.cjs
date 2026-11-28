@@ -10,7 +10,7 @@ test('scoped templates preserve old values, resolve variables literally and matc
 });
 test('issue assistant explicit analysis and durable publish: identity, no duplicate/retry, CAS, unknown, recovery',async()=>{
  const all={jbpReportsV1:{baseUrl:base},unrelated:{enabled:true}},calls=[];let mode='ok',account='alice',failStorage=false;
- global.chrome={runtime:{id:'ext'},storage:{local:{get:async keys=>Object.fromEntries((Array.isArray(keys)?keys:[keys]).map(k=>[k,structuredClone(all[k])]))}}};
+ global.chrome={runtime:{id:'ext',getURL:p=>'chrome-extension://ext/'+p},storage:{local:{get:async keys=>Object.fromEntries((Array.isArray(keys)?keys:[keys]).map(k=>[k,structuredClone(all[k])]))}}};
  global.JbpConnection={from:x=>x};global.aiMessage=async m=>{calls.push({ai:m});return {text:'Analysis <img>',truncated:false};};
  global.JbpNetwork={fetch:async(url,options)=>{calls.push({url,options});if(url.endsWith('/myself'))return Response.json({name:account});if(url.includes('?fields='))return Response.json({key:'D-1',fields:{summary:'Full',description:'Full body',project:{key:'D'},issuetype:{name:'Bug'}}});if(mode==='unknown')throw Error('Connection lost');if(mode==='forbidden')return new Response('{}',{status:403,headers:{'content-type':'application/json'}});return Response.json({id:'123'});}};
  let chain=Promise.resolve();const tx=fn=>{const p=chain.then(()=>fn({set:async v=>{if(failStorage)throw Error('Disk full');Object.assign(all,structuredClone(v));}}));chain=p.catch(()=>{});return p;};
@@ -29,4 +29,10 @@ test('issue assistant explicit analysis and durable publish: identity, no duplic
  const read=await call({op:'load'});assert.equal(read.description,'Full body');assert.equal(read.source,'jira');assert.deepEqual(all.unrelated,{enabled:true});
  failStorage=true;const count=calls.length;await assert.rejects(analyze('e'),/Disk full/);assert.equal(calls.length,count);failStorage=false;
  for(const s of [{...sender,frameId:1},{...sender,url:base+'/browse/D-2'},{...sender,url:'https://evil.example/browse/D-1'}])await assert.rejects(call({op:'get'},s));
+});
+
+test('description comparison is bounded and distinguishes unknown from stale sources',()=>{
+ assert.equal(C.freshness(snap,{...snap}).state,'same');assert.equal(C.freshness(snap,{...snap,description:'Changed'}).state,'changed');assert.equal(C.freshness(snap,{...snap,source:'jira'}).state,'unknown');assert.equal(C.freshness(null,snap).state,'unknown');
+ const d=C.diff('one\ntwo\nthree','one\nnew\nthree');assert.deepEqual(d.rows.filter(r=>r.kind!=='add').map(r=>r.text),['one','two','three']);assert.deepEqual(d.rows.filter(r=>r.kind!=='remove').map(r=>r.text),['one','new','three']);assert.equal(d.limited,false);assert.equal(C.diff('x\n'.repeat(50000),'y\n'.repeat(30000)).limited,true);
+ const r=C.record({id:'a',key:'D-1',revision:1,at:1,state:'ready',text:'Answer',payload:C.payload(snap,'rewrite','rules')});assert.equal(C.restored(r).state,'restored');assert.throws(()=>C.record({...r,state:'restored'}));
 });
