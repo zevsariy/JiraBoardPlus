@@ -59,7 +59,8 @@ test('scoped templates round-trip criteria and variables, distinguish names acro
 test('AI archives require explicit result/text/source selection and retain legacy compatibility',()=>{
  require('../src/issue-assistant-core.js');const ik=JbpIssueAssistant.key(base,account),r={id:'ai',key:'D-1',revision:1,at:100,state:'ready',text:'Answer secret',payload:JbpIssueAssistant.payload({key:'D-1',summary:'Source secret',description:'Original secret',source:'page'},'rewrite','Criteria secret')},all={...fixture(),[ik]:{items:[r]}};
  assert.throws(()=>C.exportArchive(all,base,[account],['ai'],false,[JSON.stringify([account,'ai'])]),/явно/);assert.throws(()=>C.exportArchive(all,base,[account],['ai'],true),/Выберите результаты/);
- const a=C.exportArchive(all,base,[account],['ai'],true,[JSON.stringify([account,'ai'])],false);assert.equal(a.schema,'jira-board-plus/personal-workspace/v3');assert.ok(JSON.stringify(a).includes('Answer secret'));assert.ok(!JSON.stringify(a).includes('Original secret'));assert.ok(!JSON.stringify(a).includes('Source secret'));assert.ok(!JSON.stringify(a).includes('Criteria secret'));assert.equal(a.records[0].value.payload,null);assert.equal(C.parse(a,base)[0].value.task,'rewrite');
+ const a=C.exportArchive(all,base,[account],['ai'],true,[JSON.stringify([account,'ai'])],false);assert.equal(a.schema,'jira-board-plus/personal-workspace/v4');assert.ok(JSON.stringify(a).includes('Answer secret'));assert.ok(!JSON.stringify(a).includes('Original secret'));assert.ok(!JSON.stringify(a).includes('Source secret'));assert.ok(!JSON.stringify(a).includes('Criteria secret'));assert.equal(a.records[0].value.payload,null);assert.equal(C.parse(a,base)[0].value.task,'rewrite');
+ assert.equal(C.parse({...a,schema:'jira-board-plus/personal-workspace/v3'},base).length,1);
  const full=C.exportArchive(all,base,[account],['ai'],true,[JSON.stringify([account,'ai'])],true);assert.equal(full.records[0].value.payload.issue.description,'Original secret');
  for(const schema of ['jira-board-plus/personal-workspace/v1','jira-board-plus/personal-workspace/v2']){assert.equal(C.parse({schema,base,records:[]},base).length,0);assert.throws(()=>C.parse({...a,schema},base));}
 });
@@ -74,4 +75,11 @@ test('AI import and rollback never reactivate publication; in-flight records and
  for(const state of ['pending','unknown','analyzing']){h.all()[ik].items=[make('busy',state)];const preview=await h.call({op:'inspect',archive:archive([row({...make('busy'),text:'Import'})])});assert.equal(preview.rows[0].status,'blocked');await assert.rejects(h.call({op:'apply',token:preview.token,selected:[{id:'0',action:'replace'}]}));}
  h.all()[ik].items=[make('old')];const stale=await h.call({op:'inspect',archive:archive([row({...make('old'),text:'Import'})])});h.all()[ik].items[0].revision++;await assert.rejects(h.call({op:'apply',token:stale.token,selected:[{id:'0',action:'replace'}]}),/изменились/);
  assert.deepEqual(h.all().jbpBoardPrefs,{daily:true});
+});
+
+test('template builder archive v4 round-trips schema and rollback; v1-v3 still accept legacy records',async()=>{
+ const preset=JbpComposer.preset('Bug'),h=harness(),value={...template,...preset};const p=await h.call({op:'inspect',archive:archive([{kind:'template',account,value}])});await h.call({op:'apply',token:p.token,selected:[{id:'0',action:'replace'}]});const out=await h.call({op:'export',accounts:[account],kinds:['template'],includeTexts:true});assert.equal(out.schema,'jira-board-plus/personal-workspace/v4');assert.deepEqual(out.records[0].value.builder,preset.builder);
+ const u=await h.call({op:'undoInspect'});await h.call({op:'apply',token:u.token,selected:[{id:u.rows[0].id,action:'undo'}]});assert.equal(h.all()[ck].templates[0].builder,undefined);assert.equal(h.all()[ck].templates[0].description,'Secret');
+ for(const schema of ['jira-board-plus/personal-workspace/v1','jira-board-plus/personal-workspace/v2','jira-board-plus/personal-workspace/v3']){assert.equal(C.parse({schema,base,records:[{kind:'template',account,value:template}]},base).length,1);assert.throws(()=>C.parse({...out,schema},base));}
+ const bad=structuredClone(out);bad.records[0].value.builder.conditions[0].field='missing';await assert.rejects(h.call({op:'inspect',archive:bad}));assert.equal(h.all()[ck].templates[0].builder,undefined);
 });

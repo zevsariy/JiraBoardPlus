@@ -1,6 +1,6 @@
 globalThis.JbpPersonalArchive = (() => {
  const labels={board:'Представления доски',template:'Шаблон',draft:'Черновик',attention:'Задача очереди',navigation:'Настройки навигации',ai:'Результат ИИ'};
- const SCHEMA='jira-board-plus/personal-workspace/v3',MAX=25*1024*1024,kinds=['board','template','draft','attention','navigation','ai'];
+ const SCHEMA='jira-board-plus/personal-workspace/v4',MAX=25*1024*1024,kinds=['board','template','draft','attention','navigation','ai'];
  const fail=()=>{throw Error('Некорректный архив личного пространства.');};
  const object=v=>v&&typeof v==='object'&&!Array.isArray(v);
  const string=(v,n)=>{if(typeof v!=='string'||v.length>n)fail();return v;};
@@ -50,9 +50,10 @@ globalThis.JbpPersonalArchive = (() => {
   const archive={schema:SCHEMA,base,at:Date.now(),records};if(new TextEncoder().encode(JSON.stringify(archive,null,2)).byteLength>MAX)throw Error('Архив больше 25 МБ. Выберите меньше разделов.');return archive;
  }
  function parse(archive,base){if(typeof archive==='string'){if(new TextEncoder().encode(archive).byteLength>MAX)fail();archive=JSON.parse(archive);}if(new TextEncoder().encode(JSON.stringify(archive,null,2)).byteLength>MAX)fail();safe(archive);
-  if(!object(archive)||![SCHEMA,'jira-board-plus/personal-workspace/v2','jira-board-plus/personal-workspace/v1'].includes(archive.schema)||archive.base!==base||!base||!Array.isArray(archive.records)||archive.records.length>10000)throw Error('Неподдерживаемый формат или архив другой Jira. Настройте тот же сервер отдельно.');
+  if(!object(archive)||![SCHEMA,'jira-board-plus/personal-workspace/v3','jira-board-plus/personal-workspace/v2','jira-board-plus/personal-workspace/v1'].includes(archive.schema)||archive.base!==base||!base||!Array.isArray(archive.records)||archive.records.length>10000)throw Error('Неподдерживаемый формат или архив другой Jira. Настройте тот же сервер отдельно.');
   if(archive.schema==='jira-board-plus/personal-workspace/v1'&&archive.records.some(r=>r.kind==='navigation'))fail();
-  if(archive.schema!==SCHEMA&&archive.records.some(r=>r.kind==='ai'))fail();
+  if(['jira-board-plus/personal-workspace/v1','jira-board-plus/personal-workspace/v2'].includes(archive.schema)&&archive.records.some(r=>r.kind==='ai'))fail();
+  if(archive.schema!==SCHEMA&&archive.records.some(r=>r.kind==='template'&&r.value?.builder!=null))fail();
   const records=archive.records.map(normalize),ids=new Set();for(const r of records){const key=identity(r);if(ids.has(key))throw Error('Повторяющиеся записи в архиве.');ids.add(key);}return records;
  }
  function target(r,all,base){const key=storageKey(base,r),s=all[key];if(['board','navigation'].includes(r.kind))return {key,before:s};const list=['attention','ai'].includes(r.kind)?s?.items:r.kind==='draft'?s?.drafts:s?.templates;
