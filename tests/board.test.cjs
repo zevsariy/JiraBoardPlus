@@ -98,3 +98,24 @@ test('small positive status durations remain distinct from zero in all units',()
  }
  assert.equal(B.formatHours(7/60,'days'),'< 0,01 д');
 });
+
+test('deadline warnings use inclusive calendar thresholds, custom dates and plural forms',()=>{
+ const prefs=B.validate({dueSoon:true,dueSoonDays:25,dueDateField:'customfield_42'}), now=new Date(2026,10,1,23,59).getTime();
+ const tags=date=>B.daily({fields:{customfield_42:date,duedate:'2000-01-01'}},3,now,prefs);
+ for(const [date,text] of [['2026-11-01','СРОК СЕГОДНЯ'],['2026-11-02','ОСТАЛСЯ 1 ДЕНЬ'],['2026-11-03','ОСТАЛОСЬ 2 ДНЯ'],['2026-11-06','ОСТАЛОСЬ 5 ДНЕЙ'],['2026-11-12','ОСТАЛОСЬ 11 ДНЕЙ'],['2026-11-22','ОСТАЛСЯ 21 ДЕНЬ'],['2026-11-23','ОСТАЛОСЬ 22 ДНЯ'],['2026-11-26','ОСТАЛОСЬ 25 ДНЕЙ']])assert.equal(tags(date)[0].text,text);
+ assert.deepEqual(tags('2026-11-27'),[]);assert.equal(tags('2026-10-31')[0].type,'overdue');
+ assert.equal(tags('2026-11-06T00:30:00.000+1400')[0].text,'ОСТАЛОСЬ 5 ДНЕЙ');
+ for(const bad of [null,undefined,'','2026-02-30','2026-13-01','0000-01-01','2026-11-06junk',{},123])assert.deepEqual(tags(bad),[]);
+ assert.deepEqual(B.daily({fields:{duedate:'2026-11-06'}},3,now,B.defaults),[]);
+ assert.deepEqual(B.daily({fields:{customfield_42:'2026-11-06',status:{name:'Done'}}},3,now,prefs),[]);
+ const zero=B.validate({dueSoon:true,dueSoonDays:0});assert.equal(B.daily({fields:{duedate:'2026-11-01'}},3,now,zero)[0].text,'СРОК СЕГОДНЯ');assert.deepEqual(B.daily({fields:{duedate:'2026-11-02'}},3,now,zero),[]);
+});
+test('deadline configuration preserves existing keys and validates input',()=>{
+ const p=B.validate({overdue:false,futureSetting:'keep'});assert.equal(p.overdue,false);assert.equal(p.dueSoon,false);assert.equal(p.dueDateField,'duedate');assert.equal(p.futureSetting,'keep');
+ for(const n of [-1,366,1.5,'bad'])assert.throws(()=>B.validate({dueSoonDays:n}));
+ for(const field of ['', 'Due Date','customfield_1&expand=changelog','summary'])assert.throws(()=>B.validate({dueDateField:field}));
+});
+test('deadline day arithmetic crosses leap days and daylight saving changes',()=>{
+ const p=B.validate({dueSoon:true,dueSoonDays:5});
+ for(const [now,due] of [[new Date(2024,1,28,23,59),'2024-03-01'],[new Date(2026,2,7,23,59),'2026-03-09'],[new Date(2026,9,31,23,59),'2026-11-02']])assert.equal(B.daily({fields:{duedate:due}},3,now.getTime(),p)[0].text,'ОСТАЛОСЬ 2 ДНЯ');
+});

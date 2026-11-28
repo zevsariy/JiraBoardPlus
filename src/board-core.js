@@ -14,7 +14,7 @@ globalThis.JbpBoard = (() => {
     ['espresso','Эспрессо','#2c241f','#3b3028','#504137','#fff4e7','#d9c4b1','#f1c28d','#422b16','4px'],
     ['contrast','Контраст','#000000','#111111','#292929','#ffffff','#eeeeee','#ffdf60','#000000','0px']
   ].map(([id,name,bg,surface,muted,text,subtle,accent,onAccent,radius])=>({id,name,bg,surface,muted,text,subtle,accent,onAccent,radius,dark:['graphite','midnight','nord','plum','espresso','contrast'].includes(id)}));
-  const defaults = { jiraStyle: 'standard', cardFieldsBoard: false, cardFieldsBacklog: false, cardFields: '', cardFieldsSource: 'epic', cardFieldsStyle: 'rows', cardFieldsEmpty: false, nativeRefreshMode: 'jira', nativeRefreshSeconds: 300, nativeRefreshPauseHidden: true, teamField: 'customfield_10200', parentBoard: false, parentBacklog: false, parentTypes: "Task, Story", epicLinkField: "Epic Link", componentLinkField: "Parent Link", epicFields: "", componentFields: "", privateNotes: false, backlog: false, build: false, blockedStatusNames: 'Blocked', unblockingStatusNames: 'Done, Closed, Resolved, Obsolete', buildStatusNames: 'Resolved', buildField: 'Fixed In', visuals: true, sprintTools: false, sprintExport: true, sprintAssignee: true, sprintMetrics: true, sprintHealth: true, team: true, summary: true, stale: true, unassigned: true, overdue: true, flagged: true, daily: false, scope: false, scopeOutline: true, scopeLabel: true, scopeFill: false, fillColor: '#f0eaff', borderWidth: 2, age: false, agePopup: true, color: '#8b5cf6', staleDays: 3, source: 'timepiece', calendar: 'normalHours', timeUnit: 'hours', timeMode: 'last', workStatusNames: 'In Progress', doneStatusNames: 'Done, Closed, Resolved, Obsolete', doneCategory: true };
+  const defaults = { jiraStyle: 'standard', cardFieldsBoard: false, cardFieldsBacklog: false, cardFields: '', cardFieldsSource: 'epic', cardFieldsStyle: 'rows', cardFieldsEmpty: false, nativeRefreshMode: 'jira', nativeRefreshSeconds: 300, nativeRefreshPauseHidden: true, teamField: 'customfield_10200', parentBoard: false, parentBacklog: false, parentTypes: "Task, Story", epicLinkField: "Epic Link", componentLinkField: "Parent Link", epicFields: "", componentFields: "", privateNotes: false, backlog: false, build: false, blockedStatusNames: 'Blocked', unblockingStatusNames: 'Done, Closed, Resolved, Obsolete', buildStatusNames: 'Resolved', buildField: 'Fixed In', visuals: true, sprintTools: false, sprintExport: true, sprintAssignee: true, sprintMetrics: true, sprintHealth: true, team: true, summary: true, stale: true, unassigned: true, overdue: true, dueSoon: false, dueSoonDays: 5, dueDateField: 'duedate', flagged: true, daily: false, scope: false, scopeOutline: true, scopeLabel: true, scopeFill: false, fillColor: '#f0eaff', borderWidth: 2, age: false, agePopup: true, color: '#8b5cf6', staleDays: 3, source: 'timepiece', calendar: 'normalHours', timeUnit: 'hours', timeMode: 'last', workStatusNames: 'In Progress', doneStatusNames: 'Done, Closed, Resolved, Obsolete', doneCategory: true };
   function validate(input) {
     const p = { ...defaults, ...input };
     if(!jiraStyles.some(style=>style.id===p.jiraStyle))throw Error('Неизвестный стиль Jira.');
@@ -35,6 +35,10 @@ globalThis.JbpBoard = (() => {
     if (!/^#[0-9a-f]{6}$/i.test(p.fillColor)) throw new Error('Выберите цвет заливки.');
     p.borderWidth = Number(p.borderWidth);
     if (!Number.isInteger(p.borderWidth) || p.borderWidth < 1 || p.borderWidth > 8) throw new Error('Толщина рамки: от 1 до 8 px.');
+    p.dueSoonDays = Number(p.dueSoonDays);
+    if (!Number.isInteger(p.dueSoonDays) || p.dueSoonDays < 0 || p.dueSoonDays > 365) throw Error('Предупреждение о сроке: от 0 до 365 дней.');
+    p.dueDateField = String(p.dueDateField).trim();
+    if (!/^(duedate|customfield_\d+)$/.test(p.dueDateField)) throw Error('Поле срока: duedate или ID вида customfield_12345.');
     p.staleDays = Number(p.staleDays);
     if (!Number.isInteger(p.staleDays) || p.staleDays < 1 || p.staleDays > 365) throw new Error('Порог: от 1 до 365 дней.');
     if (!['jira', 'timepiece'].includes(p.source)) throw new Error('Неизвестный источник времени.');
@@ -91,7 +95,21 @@ globalThis.JbpBoard = (() => {
     const updated = Date.parse(f.updated);
     if (Number.isFinite(updated) && now - updated >= staleDays * 86400000) tags.push({ type:'stale', text: `Без обновл. ${duration(now - updated)}`, title: 'С момента обновления задачи в Jira; это не время последнего перехода статуса.' });
     if(Object.hasOwn(f,'assignee') && (!f.assignee || ![f.assignee.key,f.assignee.name,f.assignee.accountId,f.assignee.id].some(v=>v!=null && String(v).trim() && String(v)!=='-1')))tags.push({type:'unassigned',text:'Нет исполнителя',title:'Задача не назначена.'});
-    if (f.duedate && /^\d{4}-\d{2}-\d{2}$/.test(f.duedate) && now >= new Date(`${f.duedate}T00:00:00`).getTime() + 86400000) tags.push({ type:'overdue',text: 'Просрочено', title: `Срок задачи: ${f.duedate}` });
+    const field=prefs.dueDateField||'duedate', raw=f[field];
+    // Compare calendar dates, not elapsed 24-hour periods (DST-safe).
+    const match=typeof raw==='string'&&raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$)/);
+    if(match){
+      const [year,month,day]=match.slice(1).map(Number), due=new Date(0);due.setUTCFullYear(year,month-1,day);due.setUTCHours(0,0,0,0);
+      if(year>0&&due.getUTCFullYear()===year&&due.getUTCMonth()===month-1&&due.getUTCDate()===day){
+        const today=new Date(now), localDay=new Date(0);localDay.setUTCFullYear(today.getFullYear(),today.getMonth(),today.getDate());localDay.setUTCHours(0,0,0,0);
+        const days=(due-localDay)/86400000, title=`${field==='duedate'?'Due Date':field}: ${raw.slice(0,10)}. Календарные дни; дата из поля без пересчёта часового пояса.`;
+        if(days<0)tags.push({type:'overdue',text:'Просрочено',title});
+        else if(prefs.dueSoon&&days<=(prefs.dueSoonDays??5)){
+          const word=days%10===1&&days%100!==11?'ДЕНЬ':days%10>=2&&days%10<=4&&(days%100<12||days%100>14)?'ДНЯ':'ДНЕЙ';
+          tags.push({type:'dueSoon',text:days===0?'СРОК СЕГОДНЯ':`${word==='ДЕНЬ'?'ОСТАЛСЯ':'ОСТАЛОСЬ'} ${days} ${word}`,title});
+        }
+      }
+    }
     return tags;
   }
   function matchesStatus(status,names){return String(names).split(',').map(normalized).filter(Boolean).includes(normalized(status?.name));}
