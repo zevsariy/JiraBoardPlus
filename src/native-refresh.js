@@ -12,7 +12,7 @@
       const root=host.attachShadow({mode:'open'});
       root.innerHTML='<style>:host{display:block;margin:6px 10px;font:12px sans-serif;color:#344269}.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:7px 10px;border:1px solid #dfe3f4;border-radius:4px;background:#f0f2ff}button{font:inherit;padding:4px 8px;cursor:pointer}span{flex:1}</style><div class="bar"><span role="status"></span><button type="button">Проверить Jira</button></div>';
       globalThis.JbpUI?.mount(root,true);pool.before(host);
-      root.querySelector('button').onclick=async()=>{try{state=await send('nativeRefreshNow');render();}catch(e){root.querySelector('span').textContent=e.message;}};globalThis.JbpCompactPanel?.mount(root,'Обновление Jira');
+      root.querySelector('button').onclick=async()=>{try{state=await send('nativeRefreshNow');render();}catch(e){root.querySelector('span').textContent=e.message;}};globalThis.JbpCompactPanel?.mount(root,'Обновление Jira',{board:true});
     }
     const mode=prefs.nativeRefreshMode||'jira';
     const text=!state.supported?'Jira · управление таймером не подтверждено. Перезагрузите вкладку; версия Jira может не поддерживаться.':state.error||`Jira · ${state.running?'проверка…':state.paused?'пауза: вкладка неактивна':mode==='manual'?'только вручную':mode==='auto'?`автопроверка каждые ${prefs.nativeRefreshSeconds} с`:'штатный интервал'} · новые данные через уведомление Jira`;

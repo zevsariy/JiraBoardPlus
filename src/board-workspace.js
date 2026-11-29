@@ -3,7 +3,7 @@
   const C = JbpBoardWorkspaceCore;
   const selector = '.ghx-issue[data-issue-key], .ghx-issue-compact[data-issue-key]';
   const pools = '#ghx-pool, #ghx-plan, #ghx-backlog';
-  const owned = '[data-jbp-workspace], [data-jbp-context], [data-jbp-workspace-dialog], [data-jbp-card], [data-jbp-board], [data-jbp-tooltip]';
+  const owned = '[data-jbp-panel-hub], [data-jbp-workspace], [data-jbp-context], [data-jbp-workspace-dialog], [data-jbp-card], [data-jbp-board], [data-jbp-tooltip]';
   const context = document.querySelector('meta[name="ajs-context-path"]')?.content || '';
   if (context && !/^\/[\w/-]*$/.test(context)) return;
   let prefs = {...JbpBoard.defaults}, state = C.empty(), filter = C.filters(), records = [], routeKey = '', board = '', account = '';
@@ -192,7 +192,7 @@
     details.append(button('Сохранить новое',action(async()=>{const next={...state,views:[...state.views,{id:crypto.randomUUID(),name:name.value,filters:filter}]};next.active=next.views.at(-1).id;if(await save(next)){name.value='';viewOptions();}})));
     details.append(button('Обновить выбранное',action(async()=>{const id=views.value;if(!id)throw Error('Выберите сохранённое представление.');await save({...state,active:id,views:state.views.map(v=>v.id===id?{...v,filters:filter}:v)});} )));
     const remove=button('Удалить выбранное',action(async()=>{const id=views.value;if(!id)throw Error('Выберите сохранённое представление.');if(await save({...state,active:state.active===id?'':state.active,views:state.views.filter(v=>v.id!==id)}))reset();}));remove.dataset.delete='';details.append(remove,button('Перечитать сохранённое',reload));
-    bar.append(details);const applied=el('p');applied.className='hint';applied.dataset.applied='';const msg=el('p',message);msg.className='hint';msg.dataset.message='';msg.setAttribute('role','status');root.append(bar,applied,msg);globalThis.JbpCompactPanel?.mount(root,'Личная доска');pool.before(host);viewOptions();inputs();
+    bar.append(details);const applied=el('p');applied.className='hint';applied.dataset.applied='';const msg=el('p',message);msg.className='hint';msg.dataset.message='';msg.setAttribute('role','status');root.append(bar,applied,msg);globalThis.JbpCompactPanel?.mount(root,'Личная доска',{board:true});pool.before(host);viewOptions();inputs();
   }
   function refresh(){
     timer=null;const r=route(), user=currentAccount(), next=r?`${r.id}:${user}`:'';
