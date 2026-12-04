@@ -8,9 +8,9 @@
   if(context&&!/^\/[\w/-]*$/.test(context))return;
   let prefs={...B.defaults},current='',controller,running=false,rerun=false,forceNext=false,timer,rows=new Map(),additions=new Map(),scopeAt=0,scopeError='',errors=[],bar,fetchedAt=0;
   let boardConfiguration,boardAccount=document.querySelector('meta[name="ajs-remote-user"]')?.content||'';
-  let tooltip,tooltipAnchor,hideTimer,controlRules=[],riskCache;
+  let tooltip,tooltipAnchor,hideTimer,restoringTooltipFocus=false,controlRules=[],riskCache;
   function hideTooltip(){clearTimeout(hideTimer);tooltip?.remove();tooltip=null;tooltipAnchor?.setAttribute('aria-expanded','false');tooltipAnchor=null;}
-  function scheduleHide(){clearTimeout(hideTimer);hideTimer=setTimeout(hideTooltip,220);}
+  function scheduleHide(){clearTimeout(hideTimer);hideTimer=setTimeout(()=>{if(document.activeElement!==tooltip)hideTooltip();},220);}
   function linkText(container,text){
     const pattern=/https?:\/\/[^\s<>]+|\b[A-Z][A-Z0-9_]*-\d+\b/g;let at=0;
     for(const match of String(text).matchAll(pattern)){
@@ -25,10 +25,10 @@
     const root=tooltip.attachShadow({mode:'open'});root.innerHTML='<style>:host{font:12px "Segoe UI",sans-serif;color:#172b4d}.box{background:white;border:1px solid #d9ddf0;border-radius:7px;box-shadow:0 8px 30px #172b4d33;padding:14px;max-height:min(360px,calc(100vh - 24px));overflow:auto}h3{margin:0 0 5px;font-size:13px}p{overflow-wrap:anywhere;white-space:pre-line;font-size:11px;color:#667085;line-height:1.5;margin:5px 0 10px}table{font:inherit;width:100%;border-collapse:collapse}td{padding:6px 3px;border-top:1px solid #eef0f7;overflow-wrap:anywhere}td:last-child{white-space:nowrap;text-align:right}.current{background:#eef0ff;color:#303bba;font-weight:600}a{color:#0052cc;text-decoration:underline}a:focus-visible{outline:2px solid #0052cc;outline-offset:2px}</style><section class="box" role="tooltip"><h3></h3><p></p><table><tbody></tbody></table></section>';globalThis.JbpUI?.mount(root,true);
     root.querySelector('h3').textContent=title;linkText(root.querySelector('p'),description);
     for(const item of items){const tr=document.createElement('tr');if(item.current)tr.className='current';for(const value of [item.name,B.formatHours(item.hours,prefs.timeUnit)]){const td=document.createElement('td');td.textContent=value;tr.append(td);}root.querySelector('tbody').append(tr);}
-    tooltip.addEventListener('pointerenter',()=>clearTimeout(hideTimer));tooltip.addEventListener('pointerleave',scheduleHide);document.body.append(tooltip);
+    tooltip.addEventListener('focusin',()=>clearTimeout(hideTimer));tooltip.addEventListener('focusout',scheduleHide);tooltip.addEventListener('pointerenter',()=>clearTimeout(hideTimer));tooltip.addEventListener('pointerleave',scheduleHide);document.body.append(tooltip);
     const rect=anchor.getBoundingClientRect(),height=tooltip.offsetHeight;tooltip.style.left=`${Math.max(8,Math.min(rect.left,innerWidth-tooltip.offsetWidth-8))}px`;tooltip.style.top=`${Math.max(8,rect.bottom+height+8<=innerHeight?rect.bottom+6:rect.top-height-6)}px`;
   }
-  addEventListener('keydown',e=>{if(e.key==='Escape'&&tooltip){e.stopPropagation();hideTooltip();}},true);addEventListener('resize',hideTooltip);addEventListener('scroll',e=>{if(tooltip&&!e.composedPath().includes(tooltip))hideTooltip();},true);
+  addEventListener('keydown',e=>{if(e.key==='Escape'&&tooltip){e.stopPropagation();e.preventDefault();const anchor=tooltipAnchor,returnFocus=document.activeElement===tooltip;hideTooltip();if(returnFocus&&anchor?.isConnected){restoringTooltipFocus=true;try{anchor.focus();}finally{restoringTooltipFocus=false;}}}},true);addEventListener('resize',hideTooltip);addEventListener('scroll',e=>{if(tooltip&&!e.composedPath().includes(tooltip))hideTooltip();},true);
   function route(){const u=new URL(location.href),id=u.searchParams.get('rapidView');return u.pathname.endsWith('/secure/RapidBoard.jspa')&&/^\d+$/.test(id||'')&&['work','detail','planning','planning.nodetail',null].includes(u.searchParams.get('view'))?id:null;}
   function planning(){return ['planning','planning.nodetail'].includes(new URL(location.href).searchParams.get('view'));}
   function cardPool(){return planning()?document.querySelector('#ghx-plan, #ghx-backlog'):document.querySelector('#ghx-pool');}
@@ -150,7 +150,7 @@
         if(tag.type==='custom'){button.classList.toggle('row',prefs.cardFieldsStyle==='rows');const name=document.createElement('span'),value=document.createElement('span');name.className='name';name.textContent=tag.fieldName;value.className='value';value.textContent=tag.fieldValue;button.replaceChildren(name,value);button.setAttribute('aria-label',tag.text);}
         if(tag.type==='age'){const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 16 16');icon.setAttribute('width','13');icon.setAttribute('height','13');icon.setAttribute('aria-hidden','true');icon.innerHTML='<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 4v4l3 2" fill="none" stroke="currentColor" stroke-width="1.4"/>';button.prepend(icon);}
         const popup=tag.type!=='age'||prefs.agePopup;
-        const show=()=>{if(!popup)return;showTooltip(button,tag.type==='age'?`${tag.source==='timepiece'?'Timepiece':'Jira'} · ${key}`:tag.type==='custom'?`${tag.fieldName} · ${key}`:`${tag.text} · ${key}`,tag.title,tag.items||[]);};
+        const show=()=>{if(!popup||restoringTooltipFocus)return;showTooltip(button,tag.type==='age'?`${tag.source==='timepiece'?'Timepiece':'Jira'} · ${key}`:tag.type==='custom'?`${tag.fieldName} · ${key}`:`${tag.text} · ${key}`,tag.title,tag.items||[]);};
         for(const type of ['pointerdown','mousedown','dblclick'])button.addEventListener(type,e=>e.stopPropagation());
         button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();show();});
         if(popup){button.title='';button.setAttribute('aria-expanded','false');button.addEventListener('pointerenter',show);button.addEventListener('pointerleave',scheduleHide);button.addEventListener('focus',show);button.addEventListener('blur',scheduleHide);}
