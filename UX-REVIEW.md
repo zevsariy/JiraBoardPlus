@@ -21,15 +21,15 @@ Scope: improve the remaining JBP screens for fewer steps, clearer actions and co
 
 Evidence and commands are recorded in UI-AUDIT-2026-12-04.md. These focused passes do not mark the overall UX goal complete.
 
-## Remaining review
+## Focused review completed; final integration pending
 
-- Popup/onboarding: baseline UI and onboarding flows passed; final visual/action hierarchy review remains. Settings-center search pass completed; final integrated review remains.
-- Composer/template library and builder focused review completed: presets, variables/conditions, local preview, failures, draft recovery and application. Include in final full suite.
-- Issue assistant focused review completed: local comparison/focus, saved edits, transfer, mandatory AI marker, identity and failure guards, with mock AI/publication only. Live send/publish deliberately excluded.
-- Reports/metrics/type comparison: setup versus results, manual refresh, filters, empty/errors/export.
-- Control/tools/diagnostics/roadmap focused review completed: workflow, visual hierarchy, manual load/local results, archive/import, navigation and large-plan handling. Include in final full-suite verification.
-- Board panels and native dashboard editor: common navigation, local preview/save/cancel and keyboard.
-- General settings restore/help: explanations, progress and recovery.
+- Popup/onboarding/settings/help: primary actions, draft/resume/review, section saves/cancel, search, restore preview and recovery verified with isolated tests and current screenshots. Duplicate save-bar success toast removed; errors retained.
+- Composer/template library/builder and assistant: local preview, focus, sticky headers, draft recovery, errors and transfer guards verified. External AI/publication deliberately excluded; test responses mocked.
+- Reports/metrics/type comparison: setup, manual refresh, local filters, empty/error/retry, applied-parameter distinction, drill-down and exports verified.
+- Control/tools/diagnostics/roadmap: workflow, hierarchy, local opening, import cancellation, keyboard navigation and 5000-task plan verified.
+- Board panels/native dashboard: compact launcher, column/card geometry, native drag, filter/unknown semantics, local preview/save/cancel, resize, concurrency conflicts and no extra requests verified.
+
+All focused groups are reviewed. Full integration suite is in progress; its first pass exposed a JBP menu search-reset timing race, fixed with synchronous beforetoggle reset and regression coverage. Do not count the first failed suite as a pass.
 
 ## Final verification gate
 
