@@ -2,7 +2,7 @@ const {chromium}=require('playwright'),path=require('node:path'),assert=require(
 (async()=>{const browser=await chromium.launch({channel:process.env.JBP_TEST_CHANNEL||'chromium',headless:true});try{
  const page=await browser.newPage({viewport:{width:1280,height:800}}),requests=[],calls=[],errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/*',r=>{requests.push(r.request().url());assert.equal(r.request().resourceType(),'document');return r.fulfill({contentType:'text/html',body:'<meta charset="utf-8"><meta name="ajs-remote-user" content="alice"><style>body{margin:0;font:14px Arial}#header{height:56px;border-bottom:1px solid #ddd}.aui-header-primary{display:flex;align-items:center}.aui-nav{display:flex;list-style:none;padding:0 12px;gap:14px}main{padding:24px}</style><header id="header"><div class="aui-header-primary"><ul class="aui-nav"><li>Jira</li><li>Boards</li></ul></div></header><main><h1>Dashboard</h1><p>Native Jira content</p></main>'});});
+ await page.route('**/*',r=>{requests.push(r.request().url());assert.equal(r.request().resourceType(),'document');return r.fulfill({contentType:'text/html',body:'<meta charset="utf-8"><meta name="ajs-remote-user" content="alice"><style>body{margin:0;font:14px Arial}#header{height:56px;border-bottom:1px solid #ddd}.aui-header-primary{display:flex;align-items:center;white-space:nowrap}.aui-nav{display:flex;list-style:none;padding:0 12px;gap:14px}main{padding:24px}</style><header id="header"><div class="aui-header-primary"><ul class="aui-nav"><li>Jira</li><li>Boards</li></ul></div></header><main><h1>Dashboard</h1><p>Native Jira content</p></main>'});});
  await page.exposeFunction('rpc',m=>{calls.push(m);if(m.type==='quickNavigation')return {ok:true,data:{profile:{history:false,restorePosition:false,shortcut:false},recents:[],queue:[],views:[]}};return {ok:true,data:{}};});
  await page.addInitScript(()=>{globalThis.chrome={runtime:{sendMessage:rpc,onMessage:{addListener(){}}},storage:{onChanged:{addListener(){},removeListener(){}}}};});
  await page.goto('https://jira.example/secure/Dashboard.jspa');
@@ -13,6 +13,7 @@ const {chromium}=require('playwright'),path=require('node:path'),assert=require(
  const b=await hub.boundingBox();assert.ok(b.width<=40&&b.height<=36&&b.y<56,'Compact icon belongs to the header');
  const baseline=requests.length,baselineCalls=calls.length;
  await hub.click();for(const name of labels)await page.getByRole('button',{name,exact:true}).waitFor();
+ const assertNoHorizontalScroll=async()=>{const size=await page.getByRole('region',{name:'JBP',exact:true}).evaluate(n=>({client:n.clientWidth,scroll:n.scrollWidth}));assert.ok(size.scroll<=size.client+1,`JBP menu must wrap inherited nowrap text: ${JSON.stringify(size)}`);};await assertNoHorizontalScroll();
  const toolSearch=page.getByRole('searchbox',{name:'Найти инструмент JBP'});await page.waitForFunction(()=>{const root=document.querySelector('[data-jbp-panel-hub]').shadowRoot;return root.activeElement===root.querySelector('[data-jbp-hub-search]');});assert.equal(await toolSearch.evaluate(el=>el.getRootNode().activeElement===el),true,'Opening JBP focuses local tool search');
  await toolSearch.fill('ШАБЛОНЫ');assert.equal(await page.getByRole('button',{name:'Локальные черновики и шаблоны',exact:true}).isVisible(),true);assert.equal(await page.getByRole('button',{name:'Быстрый переход',exact:true}).isVisible(),false);
  await toolSearch.fill('несуществующий-инструмент');await page.getByText('Ничего не найдено. Попробуйте «доска», «очередь» или «шаблоны».',{exact:true}).waitFor();await toolSearch.press('Escape');assert.equal(await toolSearch.inputValue(),'');assert.equal(await toolSearch.isVisible(),true,'First Escape clears the search without closing JBP');for(const name of labels)assert.equal(await page.getByRole('button',{name,exact:true}).isVisible(),true);
@@ -22,6 +23,7 @@ const {chromium}=require('playwright'),path=require('node:path'),assert=require(
  await page.evaluate(()=>document.querySelector('main').append(document.createElement('p')));await page.waitForTimeout(100);assert.equal(await page.getByRole('button',{name:'Личная очередь',exact:true}).isVisible(),true,'Unrelated Jira updates must not close menu');
  await page.keyboard.press('Escape');assert.equal(await page.getByRole('button',{name:'Личная очередь',exact:true}).isVisible(),false);
  await page.setViewportSize({width:375,height:667});await hub.click();await page.waitForTimeout(100);
+ await assertNoHorizontalScroll();
  const rect=await page.locator('[data-jbp-panel-hub] [popover]').boundingBox();assert.ok(rect.x>=0&&rect.x+rect.width<=375&&rect.y+rect.height<=667);
  await page.screenshot({path:path.join(__dirname,'../test-output/global-hub-mobile.png')});
  assert.equal(requests.length,baseline);assert.equal(calls.length,baselineCalls,'Opening menu does not fetch or change settings');

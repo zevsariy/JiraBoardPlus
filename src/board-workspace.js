@@ -200,7 +200,7 @@
     if(!r||!prefs.visuals){cleanup();return;}
     pool=document.querySelector(r.planning?'#ghx-plan, #ghx-backlog':'#ghx-pool');
     if(!pool){cleanup();return;}
-    if(!host?.isConnected){mount();}else if(host.nextElementSibling!==pool)pool.before(host);
+    if(!host?.isConnected){mount();}else if(host.parentNode!==pool.parentNode)pool.before(host);
     drawCards();
   }
   function schedule(){if(!timer)timer=setTimeout(refresh,80);}

@@ -160,7 +160,9 @@
     }
     if(!prefs.summary){bar?.remove();bar=null;return;}
     if(!bar?.isConnected){bar=document.createElement('div');bar.dataset.jbpBoard='';const root=bar.attachShadow({mode:'open'});root.innerHTML='<style>:host{font:12px "Segoe UI",sans-serif;color:#344269}.bar{display:flex;align-items:center;gap:10px;padding:7px 10px;background:#f0f2ff;border:1px solid #dfe3f4;border-radius:4px}button{font:inherit;padding:3px 8px;border:1px solid #bec5df;background:white;color:#303bea;cursor:pointer}p{margin:4px 0;color:#a32720;white-space:pre-wrap}</style><div class="bar"><span id="text" role="status"></span><button>Обновить</button></div><p id="error" role="status"></p>';globalThis.JbpUI?.mount(root,true);root.querySelector('button').title='Обновить данные дополнений карточек сейчас. Расписание задаётся в настройках обновления доски.';root.querySelector('button').onclick=()=>{forceNext=true;refresh();};globalThis.JbpCompactPanel?.mount(root,'Данные карточек',{board:true});pool.before(bar);}
-    if(bar.previousElementSibling!==pool&&bar.nextElementSibling!==pool)pool.before(bar);
+    // Other JBP panels may sit between this host and the pool. Moving a connected
+    // host dismisses its native popover, so only relocate after a parent change.
+    if(bar.parentNode!==pool.parentNode)pool.before(bar);
     const text=`Board Plus · карточек: ${visible.length}${prefs.daily?` · требуют внимания: ${attention}`:''}${prefs.scope?` · после старта: ${added}`:''} · ${running?'обновление…':fetchedAt?`обновлено ${new Date(fetchedAt).toLocaleTimeString()}`:'ожидание'}`;
     if(bar.shadowRoot.getElementById('text').textContent!==text)bar.shadowRoot.getElementById('text').textContent=text;
     const errorText=errors.join('\n');if(bar.shadowRoot.getElementById('error').textContent!==errorText)bar.shadowRoot.getElementById('error').textContent=errorText;

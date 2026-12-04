@@ -42,7 +42,9 @@ require('../src/board-workspace-core.js');const C=JbpBoardWorkspaceCore;
  fs.mkdirSync(path.join(__dirname,'../test-output'),{recursive:true});await p.screenshot({path:path.join(__dirname,'../test-output/board-workspace-mobile.png'),fullPage:true});
  await p.evaluate(()=>{history.pushState({},'','?rapidView=7&view=planning');document.getElementById('ghx-pool').id='ghx-plan';dispatchEvent(new PopStateEvent('popstate'));});await p.waitForTimeout(200);assert.equal(calls.length,4,'backlog reuses existing cache');
  await p.evaluate(()=>{listeners.forEach(fn=>fn({type:'boardPrefsChanged',prefs:{visuals:false}}));});await p.locator('[data-jbp-workspace]').waitFor({state:'detached'});assert.equal(await p.locator('[data-jbp-context]').count(),0);assert.equal(await p.locator('[data-jbp-view-hidden]').count(),0);
- // Large boards: context buttons are batched and do not cause scans for unrelated updates.
+ // Large boards: keep the exercised tab foregrounded so requestAnimationFrame is not throttled.
+ await p.bringToFront();
+ // Context buttons are batched and do not cause scans for unrelated updates.
  await p.evaluate(()=>{document.querySelector('#ghx-plan').innerHTML=Array.from({length:1000},(_,i)=>'<div class="ghx-issue" data-issue-key="L-'+(i+1)+'"><span class="ghx-summary">Task '+i+'</span><span class="ghx-status">Open</span></div>').join('');listeners.forEach(fn=>fn({type:'boardPrefsChanged',prefs:{visuals:true,daily:false,scope:false,age:false}}));});
  await p.waitForFunction(()=>document.querySelectorAll('[data-jbp-context]').length===1000);assert.equal(calls.length,4,'no additional queries for 1000 local cards');
  await p.evaluate(()=>{globalThis.scans=0;const original=Element.prototype.querySelectorAll;Element.prototype.querySelectorAll=function(s){if(s.includes('.ghx-issue[data-issue-key]'))scans++;return original.call(this,s);};const n=document.createElement('div');n.id='noise';document.body.append(n);});
