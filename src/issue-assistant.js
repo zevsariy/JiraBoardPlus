@@ -4,7 +4,7 @@
  globalThis.__jbpIssueAssistant=true;
  const C=JbpIssueAssistant,owner=document.querySelector('meta[name="ajs-remote-user"]')?.content;if(!owner)return;
  const key=location.pathname.match(/\/browse\/([A-Z][A-Z0-9_]*-\d+)/)[1];
- const current=()=>document.querySelector('meta[name="ajs-remote-user"]')?.content===owner&&location.pathname.endsWith('/browse/'+key)&&document.querySelector('#issuekey-val')?.textContent.trim()===key;
+ const current=()=>{const keys=[...document.querySelectorAll('#issuekey-val,#key-val')];return document.querySelector('meta[name="ajs-remote-user"]')?.content===owner&&location.pathname.endsWith('/browse/'+key)&&keys.length>0&&keys.every(n=>n.textContent.trim()===key);};
  const node=(tag,text,parent)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;parent?.append(n);return n;};
  const button=(parent,text,fn)=>{const b=node('button',text,parent);b.type='button';b.onclick=fn;return b;};
  async function rpc(op,extra={}){if(!current())throw Error('Задача или пользователь изменились. Перезагрузите страницу.');const r=await chrome.runtime.sendMessage({type:'issueAssistant',op,account:owner,key,...extra});if(!current())throw Error('Задача или пользователь изменились. Перезагрузите страницу.');if(!r?.ok)throw Error(r?.error||'Служба недоступна.');return r.data;}
@@ -42,7 +42,7 @@
   const transfer=button(box,'Перенести предложение в открытый редактор',()=>act(async()=>{
    if(!record||unsaved||(record.payload?.task||record.task)!=='rewrite')throw Error('Выберите сохранённое предложение описания.');
    if(currentFreshness().state==='changed'&&!acknowledged())throw Error('Описание изменилось. Проверьте различия и подтвердите использование результата.');
-   const usable=el=>el?.isConnected&&!el.disabled&&!el.readOnly&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden'&&!el.closest('[aria-hidden="true"],#create-issue-dialog,#create-issue-form');
+   const usable=el=>el?.isConnected&&!el.disabled&&!el.readOnly&&el.getAttribute('data-rich-editor-active')!=='true'&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden'&&!el.closest('[aria-hidden="true"],#create-issue-dialog,#create-issue-form');
    const fields=[...document.querySelectorAll('textarea[name="description"],textarea#description')].filter(usable);if(fields.length!==1)throw Error('Откройте единственный текстовый редактор описания этой задачи. Визуальный и скрытый редакторы не поддерживаются.');
    const field=fields[0],form=field.closest('form'),formKey=form?.querySelector('[name="key"]')?.value;if(formKey&&formKey!==key)throw Error('Редактор относится к другой задаче.');
    const before=field.value,value=C.comment(answer.value),id=record.id,revision=record.revision;
@@ -65,5 +65,5 @@
  }
  const host=node('div');host.dataset.jbpIssueAssistant='';const root=host.attachShadow({mode:'open'});node('style','button{font:13px system-ui;margin:4px;padding:6px}',root);button(root,'Проверить описание через ИИ',()=>open('review'));button(root,'Предложить описание через ИИ',()=>open('rewrite'));globalThis.JbpCompactPanel?.mount(root,'ИИ для задачи',{hub:true});
  let queued=false;function mount(){queued=false;if(!current()){host.remove();return;}const anchor=document.querySelector('#description-val');if(anchor&&!host.isConnected)anchor.insertAdjacentElement('afterend',host);}
- new MutationObserver(records=>{if(!queued&&records.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&(n.id==='description-val'||n.id==='issuekey-val'||n.querySelector?.('#description-val,#issuekey-val'))))){queued=true;requestAnimationFrame(mount);}}).observe(document.body,{childList:true,subtree:true});addEventListener('focus',mount);mount();
+ new MutationObserver(records=>{if(!queued&&records.some(r=>r.target.matches?.('#issuekey-val,#key-val')||[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&(n.id==='description-val'||n.id==='issuekey-val'||n.id==='key-val'||n.querySelector?.('#description-val,#issuekey-val,#key-val'))))){queued=true;requestAnimationFrame(mount);}}).observe(document.body,{childList:true,subtree:true});addEventListener('focus',mount);mount();
 })();
