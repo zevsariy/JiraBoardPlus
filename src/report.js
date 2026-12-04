@@ -1,5 +1,6 @@
 globalThis.JbpReportsMount=function(document,options={}){
   const R = globalThis.JbpReports, $ = id => document.getElementById(id);
+  const resultSearch = new Map();
   let disposed=false,state, defaultTeamField='', editingId = null, columns = [], fields = { ...R.FIELDS }, refreshTimer;
   async function send(type, data = {}) {
     const result = await chrome.runtime.sendMessage(options.embedded?{type:'embeddedReport',command:{type,...data}}:{type,...data});
@@ -43,13 +44,30 @@ globalThis.JbpReportsMount=function(document,options={}){
           for (const label of ['Задача', ...q.columns.map(c => fields[c] || c)]) { const th = node('th', label); th.scope = 'col'; tr.append(th); }
           thead.append(tr); table.append(thead); const tbody = node('tbody');
           const added = new Set(d.added.map(r => r.id)), changed = new Set(d.changed.map(r => r.id));
+          const searchableRows = [];
           for (const row of result.rows) {
             const tr = node('tr', null, added.has(row.id) ? 'new' : changed.has(row.id) ? 'changed' : '');
             const td = node('td'); td.append(link(row));
             if (added.has(row.id) || changed.has(row.id)) td.append(node('div', added.has(row.id) ? 'Новая' : 'Изменена', 'meta'));
             tr.append(td); for (const c of q.columns) tr.append(node('td', row.cells[c] || '—')); tbody.append(tr);
+            searchableRows.push({ element: tr, text: [row.key, ...q.columns.map(c => row.cells[c] || '')].join(' ').toLocaleLowerCase('ru-RU') });
           }
-          table.append(tbody); wrap.append(table); section.append(wrap);
+          const tools = node('div', null, 'result-search'), label = node('label', 'Поиск в загруженных задачах');
+          const search = node('input'); search.type = 'search'; search.placeholder = 'Ключ, название или значение поля';
+          search.setAttribute('aria-label', `Поиск в результатах: ${q.name}`); search.value = resultSearch.get(q.id) || ''; label.append(search);
+          const count = node('span', null, 'meta'); count.setAttribute('role', 'status');
+          const empty = node('p', 'Ничего не найдено. Измените поиск или сбросьте его.', 'no-results');
+          const reset = button('Сбросить поиск', () => { search.value = ''; filterRows(); search.focus(); });
+          function filterRows() {
+            resultSearch.set(q.id, search.value);
+            const needle = search.value.trim().toLocaleLowerCase('ru-RU'); let visible = 0;
+            for (const row of searchableRows) { row.element.hidden = !row.text.includes(needle); if (!row.element.hidden) visible++; }
+            count.textContent = `Показано: ${visible} из ${searchableRows.length}`;
+            reset.disabled = !search.value; empty.hidden = visible > 0; wrap.hidden = visible === 0;
+          }
+          search.addEventListener('input', filterRows);
+          search.addEventListener('keydown', event => { if (event.key === 'Escape' && search.value && !event.isComposing) { event.preventDefault(); event.stopPropagation(); search.value = ''; filterRows(); } });
+          tools.append(label, reset, count); table.append(tbody); wrap.append(table); section.append(tools, empty, wrap); filterRows();
         } else section.append(node('p', 'Запрос выполнен успешно. Задач в выдаче нет.', 'no-results'));
         if(d.changed.some(r=>r.changes?.length)){
           const details=node('details');details.className='change-details';details.append(node('summary','Что изменилось в полях'));

@@ -4,6 +4,8 @@ Scope: improve the remaining JBP screens for fewer steps, clearer actions and co
 
 ## Completed focused improvements
 
+- JQL reports: local row search, result counts, empty state, keyboard reset and independent per-report queries retained across rerenders.
+
 - Long composer/assistant dialogs: sticky close/header, draft/template section jumps, shared assistant theme, focus and draft-retention checks.
 - Shared JBP launcher: local tool search, keyboard activation, explanatory labels, reduced motion.
 - Personal queue: bulk visible selection, hidden-selection count, empty/filter states, shorter actions.

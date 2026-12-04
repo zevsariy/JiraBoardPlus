@@ -16,9 +16,11 @@ const assert = require('node:assert/strict');
       return route.fulfill({ body: fs.readFileSync(path.join(__dirname, '..', file)), contentType: file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.svg') ? 'image/svg+xml' : 'text/html' });
     });
     await page.addInitScript(() => {
+      globalThis.reportCalls = [];
       const state = { baseUrl: 'https://jira.example.com', queries: [], results: {}, jobs: {}, context: '', noticeError: '' };
       globalThis.chrome = { storage: { local: { get: async () => ({}), set: async () => {} }, onChanged: { addListener() {} } }, runtime: {
         sendMessage: async message => {
+          globalThis.reportCalls.push(message.type);
           const R = globalThis.JbpReports;
           if(message.type==='testNotice'){state.noticeError='Уведомление не доставлено: Unable to download all specified images.';state.noticeErrorId='sample';}
           if(message.type==='dismissNotice'){state.noticeError='';state.noticeErrorId='';}
@@ -67,6 +69,25 @@ const assert = require('node:assert/strict');
     await page.getByRole('button', { name: 'Запустить', exact: true }).click();
     await page.getByText('Новых: 1', { exact: true }).waitFor();
     assert.equal(await page.locator('tr.new').count(), 1);
+    const callsBeforeSearch = await page.evaluate(() => [...reportCalls]);
+    const search = page.getByRole('searchbox', { name: 'Поиск в результатах: Мой контроль компонентов', exact: true });
+    await search.fill(' new RESULT ');
+    assert.equal(await page.locator('.report tbody tr:visible').count(), 1);
+    assert.match(await page.locator('.result-search [role=status]').textContent(), /Показано: 1 из 2/);
+    await search.fill('несуществующая задача');
+    assert.equal(await page.locator('.report table').isVisible(), false);
+    assert.equal(await page.getByText('Ничего не найдено. Измените поиск или сбросьте его.', { exact: true }).isVisible(), true);
+    await search.press('Escape');
+    assert.equal(await search.inputValue(), '');
+    assert.equal(await page.locator('.report tbody tr:visible').count(), 2);
+    await search.fill('done');
+    assert.equal(await page.locator('.report tbody tr:visible').count(), 1);
+    await page.getByRole('button', { name: 'Сбросить поиск', exact: true }).click();
+    assert.equal(await search.evaluate(el => el === document.activeElement), true);
+    assert.deepEqual(await page.evaluate(() => reportCalls), callsBeforeSearch);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: path.join(__dirname, '../test-output/report-search-mobile.png'), fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await page.getByText('Что изменилось в полях',{exact:true}).click();assert.ok((await page.locator('.change-details').textContent()).includes('Open → Done'));
     await page.locator('.settings summary').click();await page.locator('#test-notice').click();await page.locator('#notice-error').waitFor();await page.locator('#dismiss-notice').click();assert.equal(await page.locator('#notice-error').isVisible(),false);
     await page.getByRole('button',{name:'Запустить',exact:true}).click();assert.equal(await page.locator('#notice-error').isVisible(),false);
@@ -79,6 +100,13 @@ const assert = require('node:assert/strict');
     assert.equal(await page.locator('.report').count(), 2);
     await page.getByRole('button', { name: 'Запустить все', exact: true }).click();
     await page.locator('#query-2 table').waitFor();
+    await search.fill('DEMO-2');
+    assert.equal(await page.locator('#query-1 tbody tr:visible').count(), 1);
+    assert.equal(await page.locator('#query-2 tbody tr:visible').count(), 1);
+    await page.locator('#query-1').getByRole('button', { name: 'Запустить', exact: true }).click();
+    assert.equal(await search.inputValue(), 'DEMO-2');
+    assert.equal(await page.locator('#query-1 tbody tr:visible').count(), 1);
+    await search.press('Escape');
     fs.mkdirSync(path.join(__dirname, '../test-output'), { recursive: true });
     await page.screenshot({ path: path.join(__dirname, '../test-output/report.png'), fullPage: true });
     await page.locator('#query-2').getByRole('button', { name: 'Настроить', exact: true }).click();
