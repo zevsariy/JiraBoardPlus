@@ -39,6 +39,7 @@
   const targetContext=target&&context(target);
   const host=node('div',undefined,document.body);host.dataset.jbpComposerDialog='';const root=host.attachShadow({mode:'open'});
   node('style',':host{color-scheme:light dark}dialog{font:14px system-ui;width:680px;max-width:calc(100vw - 48px);max-height:85vh;border:1px solid #888;border-radius:10px;padding:20px}button,input,textarea,select{font:inherit;margin:5px 0;padding:7px;box-sizing:border-box}button{margin-right:8px}textarea,input,select{display:block;width:100%}textarea{min-height:100px}section{border-top:1px solid #888;margin-top:15px;padding-top:10px}p{line-height:1.5}',root);
+  globalThis.JbpUI?.mount(root,true);
   const dialog=node('dialog',undefined,root);dialog.setAttribute('aria-label','Локальные черновики и шаблоны');
   const close=()=>{opened=false;for(const type of ['keydown','keypress','keyup'])removeEventListener(type,shield,true);dialog.close();host.remove();if(target?.isConnected)target.focus();};
   closeLibrary=close;
