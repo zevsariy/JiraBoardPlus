@@ -1,0 +1,28 @@
+const {chromium}=require('playwright'),path=require('node:path'),assert=require('node:assert/strict');
+(async()=>{const browser=await chromium.launch({channel:process.env.JBP_TEST_CHANNEL||'chromium',headless:true});try{
+ const page=await browser.newPage({viewport:{width:1280,height:800}}),requests=[],calls=[],errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',r=>{requests.push(r.request().url());assert.equal(r.request().resourceType(),'document');return r.fulfill({contentType:'text/html',body:'<meta charset="utf-8"><meta name="ajs-remote-user" content="alice"><style>body{margin:0;font:14px Arial}#header{height:56px;border-bottom:1px solid #ddd}.aui-header-primary{display:flex;align-items:center}.aui-nav{display:flex;list-style:none;padding:0 12px;gap:14px}main{padding:24px}</style><header id="header"><div class="aui-header-primary"><ul class="aui-nav"><li>Jira</li><li>Boards</li></ul></div></header><main><h1>Dashboard</h1><p>Native Jira content</p></main>'});});
+ await page.exposeFunction('rpc',m=>{calls.push(m);if(m.type==='quickNavigation')return {ok:true,data:{profile:{history:false,restorePosition:false,shortcut:false},recents:[],queue:[],views:[]}};return {ok:true,data:{}};});
+ await page.addInitScript(()=>{globalThis.chrome={runtime:{sendMessage:rpc,onMessage:{addListener(){}}},storage:{onChanged:{addListener(){},removeListener(){}}}};});
+ await page.goto('https://jira.example/secure/Dashboard.jspa');
+ for(const file of ['compact-panel','ui-theme','jira-theme','composer-core','composer-builder','composer','attention-content','quick-navigation-core','quick-navigation','ui-navigation','jira-shell'])await page.addScriptTag({path:path.join(__dirname,'../src/'+file+'.js')});
+ const hub=page.getByRole('button',{name:'JBP',exact:true});await hub.waitFor();assert.equal(await hub.count(),1);
+ const labels=['Локальные черновики и шаблоны','Личная очередь','Закрепить открытую задачу','Быстрый переход','Разделы JBP'];
+ for(const name of labels)assert.equal(await page.getByRole('button',{name,exact:true}).isVisible(),false,name+' is hidden until JBP opens');
+ const b=await hub.boundingBox();assert.ok(b.width<=40&&b.height<=36&&b.y<56,'Compact icon belongs to the header');
+ const baseline=requests.length,baselineCalls=calls.length;
+ await hub.click();for(const name of labels)await page.getByRole('button',{name,exact:true}).waitFor();
+ assert.equal(await page.locator('[data-jbp-panel-hub]').count(),1);
+ for(const selector of ['[data-jbp-composer]','[data-jbp-attention-bar]','[data-jbp-quick-navigation]'])assert.equal(await page.locator(selector).evaluate(n=>getComputedStyle(n).position),'static');
+ await page.evaluate(()=>document.querySelector('main').append(document.createElement('p')));await page.waitForTimeout(100);assert.equal(await page.getByRole('button',{name:'Личная очередь',exact:true}).isVisible(),true,'Unrelated Jira updates must not close menu');
+ await page.keyboard.press('Escape');assert.equal(await page.getByRole('button',{name:'Личная очередь',exact:true}).isVisible(),false);
+ await page.setViewportSize({width:375,height:667});await hub.click();await page.waitForTimeout(100);
+ const rect=await page.locator('[data-jbp-panel-hub] [popover]').boundingBox();assert.ok(rect.x>=0&&rect.x+rect.width<=375&&rect.y+rect.height<=667);
+ await page.screenshot({path:path.join(__dirname,'../test-output/global-hub-mobile.png')});
+ assert.equal(requests.length,baseline);assert.equal(calls.length,baselineCalls,'Opening menu does not fetch or change settings');
+ await page.getByRole('button',{name:'Быстрый переход',exact:true}).click();await page.getByRole('dialog',{name:'Быстрый переход',exact:true}).waitFor();await page.getByRole('button',{name:'Закрыть',exact:true}).click();
+ await page.evaluate(()=>{const old=document.querySelector('.aui-header-primary');const next=document.createElement('div');next.className=old.className;next.innerHTML='<ul class="aui-nav"><li>Jira</li></ul>';old.replaceWith(next);});
+ await hub.waitFor();await hub.click();for(const name of labels)assert.equal(await page.getByRole('button',{name,exact:true}).count(),1,'Header replacement preserves each action exactly once');
+ assert.deepEqual(errors,[]);console.log('Global JBP hub: one header icon, all floating actions hidden, keyboard, narrow viewport, header replacement, no requests or settings writes.');
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -4,7 +4,7 @@
  globalThis.__jbpComposer=true;
  const account=()=>document.querySelector('meta[name="ajs-remote-user"]')?.content||'';
  const owner=account();if(!owner)return;
- const states=new WeakMap(),controls=new WeakMap(),attached=new Map(),selector='textarea[name="comment"],textarea#comment,textarea[name="description"],textarea#description,input[name="summary"]';
+ const states=new WeakMap(),controls=new WeakMap(),attached=new Map(),editorResize=new ResizeObserver(entries=>{for(const {target}of entries){const h=controls.get(target);if(h)h.hidden=!usable(target);}}),selector='textarea[name="comment"],textarea#comment,textarea[name="description"],textarea#description,input[name="summary"]';
  const uuid=()=>crypto.randomUUID();
  async function rpc(m){if(account()!==owner)throw Error('Пользователь изменился. Перезагрузите страницу.');const r=await chrome.runtime.sendMessage({type:'composer',account:owner,...m});if(account()!==owner)throw Error('Пользователь изменился. Перезагрузите страницу.');if(!r?.ok)throw Error(r?.error||'Не удалось сохранить локально.');return r.data;}
  function context(el){
@@ -25,12 +25,13 @@
    catch(e){status.textContent='Не сохранено: '+e.message;throw e;}
   });s.chain.catch(()=>{});return s.chain;
  }
- function attach(el){if(account()!==owner||!usable(el))return;const previous=controls.get(el);if(previous){if(!previous.isConnected){(el.closest('label')||el).insertAdjacentElement('afterend',previous);attached.set(el,previous);}return;}state(el);
-  const host=node('span');host.dataset.jbpComposerEditor=field(el);const root=host.attachShadow({mode:'open'});node('style','button{font:12px system-ui;margin:4px;padding:4px 8px}span{font:12px system-ui}',root);
-  const status=node('span','Черновик появится после ввода.',root);status.setAttribute('role','status');
-  button(root,'Черновики и шаблоны',()=>library(el));
-  button(root,'Повторить сохранение',async()=>{try{const s=state(el);await s.chain.catch(()=>{});const data=await rpc({op:'get'}),saved=data.drafts.find(x=>x.id===s.id);s.revision=saved?.revision||0;s.saved=saved?.text;await save(el,status);}catch(e){status.textContent=e.message;}});
-  (el.closest('label')||el).insertAdjacentElement('afterend',host);controls.set(el,host);attached.set(el,host);el.addEventListener('beforeinput',()=>state(el));el.addEventListener('input',()=>{if(usable(el))save(el,status);});
+ function attach(el){if(account()!==owner||!usable(el))return;const previous=controls.get(el);if(previous){if(!previous.isConnected){(el.closest('label')||el).insertAdjacentElement('afterend',previous);attached.set(el,previous);editorResize.observe(el);previous.hidden=!usable(el);}return;}state(el);
+  const host=node('span');host.dataset.jbpComposerEditor=field(el);const root=host.attachShadow({mode:'open'});node('style',':host{display:block;clear:both;max-width:100%;margin:3px 0;box-sizing:border-box}:host([hidden]){display:none!important}button{font:12px system-ui;margin:4px;padding:4px 8px}span{font:12px system-ui;overflow-wrap:anywhere}details{display:inline-block;vertical-align:middle;margin-right:6px}summary{display:inline-block;font:700 10px/1.4 system-ui;padding:4px 6px;border:1px solid #8590a2;border-radius:6px;color:var(--ui-text,#172b4d);background:var(--ui-surface,#fff);cursor:pointer}summary:focus-visible{outline:2px solid #0052cc}details[open]{display:block}details[open]>div{display:flex;flex-wrap:wrap;gap:4px}button[hidden]{display:none!important}',root);
+  const details=node('details',undefined,root),toggle=node('summary','JBP',details);toggle.setAttribute('aria-label','JBP — инструменты поля '+field(el));const actions=node('div',undefined,details);
+  const status=node('span','',root);status.setAttribute('role','status');
+  button(actions,'Черновики и шаблоны',()=>library(el));
+  const retry=button(actions,'Повторить сохранение',async()=>{try{const s=state(el);await s.chain.catch(()=>{});const data=await rpc({op:'get'}),saved=data.drafts.find(x=>x.id===s.id);s.revision=saved?.revision||0;s.saved=saved?.text;await save(el,status);}catch(e){status.textContent='Не сохранено: '+e.message;}});retry.hidden=true;new MutationObserver(()=>{retry.hidden=!status.textContent.startsWith('Не сохранено:');if(!retry.hidden)details.open=true;}).observe(status,{childList:true});
+  (el.closest('label')||el).insertAdjacentElement('afterend',host);controls.set(el,host);attached.set(el,host);editorResize.observe(el);el.addEventListener('beforeinput',()=>state(el));el.addEventListener('input',()=>{if(usable(el))save(el,status);});
  }
  let opened=false,closeLibrary;
  async function library(target){
@@ -94,8 +95,8 @@
   }
   dialog.showModal();await action(render);
  }
- const toolbar=node('div',undefined,document.body);toolbar.dataset.jbpComposer='';const root=toolbar.attachShadow({mode:'open'});node('style',':host{position:fixed;bottom:8px;left:8px;z-index:500}button{font:12px system-ui;padding:7px;border-radius:5px}',root);button(root,'Локальные черновики и шаблоны',()=>library());
- let queued=false;function scan(){queued=false;for(const [el,host]of attached)if(!el.isConnected){host.remove();attached.delete(el);}if(account()!==owner){toolbar.remove();document.querySelectorAll('[data-jbp-composer-editor]').forEach(n=>n.remove());if(opened)closeLibrary();return;}document.querySelectorAll(selector).forEach(attach);}
+ const toolbar=node('div',undefined,document.body);toolbar.dataset.jbpComposer='';const root=toolbar.attachShadow({mode:'open'});node('style',':host{position:fixed;bottom:8px;left:8px;z-index:500}button{font:12px system-ui;padding:7px;border-radius:5px}',root);button(root,'Локальные черновики и шаблоны',()=>library());globalThis.JbpCompactPanel?.registerToolbar(toolbar);
+ let queued=false;function scan(){queued=false;for(const [el,host]of attached)if(!el.isConnected){editorResize.unobserve(el);host.remove();attached.delete(el);}if(account()!==owner){editorResize.disconnect();toolbar.remove();document.querySelectorAll('[data-jbp-composer-editor]').forEach(n=>n.remove());if(opened)closeLibrary();return;}document.querySelectorAll(selector).forEach(attach);}
  const observer=new MutationObserver(records=>{if(!queued&&records.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&(n.matches?.(selector)||n.querySelector?.(selector))))){queued=true;requestAnimationFrame(scan);}});
  document.addEventListener('focusin',e=>{if(e.target.matches?.(selector))attach(e.target);});
  addEventListener('focus',scan);

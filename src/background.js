@@ -410,9 +410,9 @@ importScripts('ai-worker.js');
 
 async function syncEmbedded(){
  const base=JbpConnection.from(await read()).baseUrl,allowed=base&&await chrome.permissions.contains({origins:[new URL(base).origin+'/*']}),matches=allowed?[base+'/*']:[],old=await chrome.scripting.getRegisteredContentScripts({ids:['jbp-shell']});
- if(old.length&&JSON.stringify(old[0].matches)===JSON.stringify(matches)&&old[0].js?.includes('src/ui-navigation.js'))return;
+ if(old.length&&JSON.stringify(old[0].matches)===JSON.stringify(matches)&&old[0].js?.includes('src/ui-navigation.js')&&old[0].js?.includes('src/compact-panel.js'))return;
  if(old.length)await chrome.scripting.unregisterContentScripts({ids:['jbp-shell']});
- if(allowed)await chrome.scripting.registerContentScripts([{id:'jbp-shell',matches,js:['src/runtime-messages.js','src/ui-navigation.js','src/jira-shell.js'],runAt:'document_idle',persistAcrossSessions:true}]);
+ if(allowed)await chrome.scripting.registerContentScripts([{id:'jbp-shell',matches,js:['src/runtime-messages.js','src/compact-panel.js','src/ui-navigation.js','src/jira-shell.js'],runAt:'document_idle',persistAcrossSessions:true}]);
 }
 async function embeddedMessage(message,sender){
  const connection=JbpConnection.from(await read());if(sender.id!==chrome.runtime.id||!sender.tab?.id||sender.frameId!==0||!isJiraPage(sender.url,connection.baseUrl))throw Error('Недопустимая страница Jira.');

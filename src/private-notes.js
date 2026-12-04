@@ -87,7 +87,8 @@
   function addMount(target, key, floating = false) {
     const old = mounts.get(target); if (old?.key === key && old.host.isConnected) return;
     old?.host.remove(); const host = element('span'); host.dataset.jbpNotesButton = '';
-    host.style.cssText = floating ? 'position:fixed;right:24px;bottom:24px;z-index:10000' : 'display:block;clear:both;padding:4px 7px;position:relative;z-index:3;pointer-events:auto!important';
+    const compact = target.matches('.ghx-issue-compact');
+    host.style.cssText = compact ? 'display:inline-flex;vertical-align:middle;padding:3px 4px;position:relative;z-index:3;pointer-events:auto!important;max-width:100%;box-sizing:border-box' : floating ? 'position:fixed;right:24px;bottom:24px;z-index:10000' : 'display:block;clear:both;padding:4px 7px;position:relative;z-index:3;pointer-events:auto!important';
     const root = host.attachShadow({ mode: 'closed' });
     root.innerHTML = '<style>:host{pointer-events:auto!important}button{pointer-events:auto!important;position:relative;font:12px "Segoe UI",sans-serif;color:#126a78;background:#f0f8f8;border:1px solid #b7d9dc;border-radius:4px;padding:4px 7px;cursor:pointer}button:focus-visible{outline:2px solid #147d85}</style>';
     const button = element('button', 'Личные заметки'); button.type = 'button'; button.title = `Личные заметки · ${key}`; button.setAttribute('aria-label', `Личные заметки · ${key}`);
