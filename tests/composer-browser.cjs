@@ -1,8 +1,8 @@
 const {chromium}=require('playwright'),path=require('node:path'),assert=require('node:assert/strict');
 require('../src/composer-core.js');
 (async()=>{const browser=await chromium.launch({channel:process.env.JBP_TEST_CHANNEL||'chromium',headless:true});try{
- const ctx=await browser.newContext(),store=new Map(),errors=[],requests=[];let fail=false,lost=false;
- await ctx.exposeBinding('composerRPC',async(_,m)=>{try{let s=store.get(m.account)||{drafts:[],templates:[]};if(m.op==='get')return {ok:true,data:s};if(fail)throw Error('Disk full');s=JbpComposer.change(s,m);store.set(m.account,s);if(lost){lost=false;throw Error('Reply lost');}return {ok:true,data:s};}catch(e){return {ok:false,error:e.message};}});
+ const ctx=await browser.newContext(),store=new Map(),errors=[],requests=[];let fail=false,lost=false,holdDraft,releaseDraft,draftEntered;
+ await ctx.exposeBinding('composerRPC',async(_,m)=>{try{if(m.op==='draftPut'&&holdDraft){const wait=holdDraft;holdDraft=null;draftEntered();await wait;}let s=store.get(m.account)||{drafts:[],templates:[]};if(m.op==='get')return {ok:true,data:s};if(fail)throw Error('Disk full');s=JbpComposer.change(s,m);store.set(m.account,s);if(lost){lost=false;throw Error('Reply lost');}return {ok:true,data:s};}catch(e){return {ok:false,error:e.message};}});
  await ctx.addInitScript(()=>{globalThis.chrome={runtime:{sendMessage:m=>composerRPC(m)}};});
  await ctx.route('**/*',r=>{requests.push(r.request().url());assert.equal(new URL(r.request().url()).hostname,'jira.example');return r.fulfill({contentType:'text/html',body:'<meta charset="utf-8"><meta name="ajs-remote-user" content="alice"><form id="create-issue-form"><select name="pid"><option value="1">P</option></select><select name="issuetype"><option value="2">Task</option></select><label>Summary<input name="summary"></label><label>Description<textarea name="description"></textarea></label><label>Comment<textarea name="comment"></textarea></label></form>'});});
  async function page(){const p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto('https://jira.example/jira/secure/CreateIssue!default.jspa');await p.addScriptTag({path:path.join(__dirname,'../src/composer-core.js')});await p.addScriptTag({path:path.join(__dirname,'../src/composer-builder.js')});await p.addScriptTag({path:path.join(__dirname,'../src/composer.js')});return p;}
@@ -33,6 +33,11 @@ require('../src/composer-core.js');
  const d=store.get('alice').drafts.find(d=>d.context==='D-7');assert.equal(d.field,'description');assert.equal(d.original,'');
  await other.evaluate(()=>document.querySelector('[name=description]').value='Updated by Jira');await open(other,'description');await other.getByLabel('Сохранённые копии').selectOption(d.id);await other.getByText(/Текущий текст отличается от исходного/).waitFor();
  await other.getByRole('button',{name:'Восстановить в поле',exact:true}).click();await other.getByText('Восстановлено в редактор. Отправка в Jira не выполнялась.').waitFor();assert.ok(store.get('alice').drafts.some(d=>d.text==='Updated by Jira'));
+ await other.locator('[data-jbp-composer-editor=description]').getByText('Сохранено локально',{exact:true}).waitFor();
+ const entered=new Promise(resolve=>{draftEntered=resolve;});holdDraft=new Promise(resolve=>{releaseDraft=resolve;});
+ await other.getByRole('button',{name:'Восстановить в поле',exact:true}).click();await entered;
+ await other.evaluate(()=>document.querySelector('[name=description]').value='Newer editor text during storage delay');releaseDraft();
+ await other.getByText('Поле изменилось. Повторите восстановление.',{exact:true}).waitFor({timeout:2000});assert.equal(await other.getByLabel('Description',{exact:true}).inputValue(),'Newer editor text during storage delay');
  await other.evaluate(()=>history.replaceState({},'','/jira/browse/D-8'));await other.getByRole('button',{name:'Восстановить в поле',exact:true}).click();await other.getByText(/Откройте нужное поле в текстовом режиме и вызовите/).waitFor();await other.keyboard.press('Escape');
  await other.evaluate(()=>{const e=document.createElement('textarea');e.id='comment';document.body.append(e);});await other.locator('#comment').fill('Dynamic editor');await other.locator('[data-jbp-composer-editor=comment]').last().getByText('Сохранено локально',{exact:true}).waitFor();assert.ok(store.get('alice').drafts.some(d=>d.context==='D-8'&&d.text==='Dynamic editor'));
  assert.equal(requests.length,3,'all operations add zero Jira requests');assert.deepEqual(errors,[]);

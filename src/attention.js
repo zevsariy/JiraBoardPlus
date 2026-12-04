@@ -26,7 +26,7 @@
    const edit=node('div',undefined,card);edit.className='edit';const l=node('label','Состояние '+x.key,edit),s=node('select',undefined,l);s.setAttribute('aria-label','Состояние '+x.key);for(const [v,n]of Object.entries(names))node('option',n,s).value=v;s.value=x.state;s.onchange=()=>{dirty=true;};
    const when=input(edit,'Напомнить '+x.key,localTime(x.remindAt),'datetime-local');const note=input(edit,'Личная заметка '+x.key,x.note,'textarea');note.maxLength=5000;note.parentElement.className='note';
    const actions=node('div',undefined,card);actions.className='actions';
-   const save=async()=>{const remindAt=when.value?new Date(when.value).getTime():null;state=await rpc({op:'edit',key:x.key,revision:x.revision,state:s.value,note:note.value,remindAt});render(x.key,true);status(state.notice||'Сохранено локально.');};
+   const save=async()=>{dirty=true;card.dataset.dirty='true';const remindAt=when.value?new Date(when.value).getTime():null;state=await rpc({op:'edit',key:x.key,revision:x.revision,state:s.value,note:note.value,remindAt});render(x.key,true);status(state.notice||'Сохранено локально.');};
    button(actions,'Сохранить '+x.key,save);
    button(actions,'Через час '+x.key,async()=>{when.value=localTime(Date.now()+3600000);s.value='later';await save();});
    button(actions,'Завтра '+x.key,async()=>{const t=new Date();t.setDate(t.getDate()+1);t.setHours(9,0,0,0);when.value=localTime(t.getTime());s.value='later';await save();});
