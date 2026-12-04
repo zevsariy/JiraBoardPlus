@@ -11,6 +11,9 @@ const {chromium}=require('playwright'),path=require('node:path'),assert=require(
  const description=page.locator('[data-jbp-composer-editor=description]');await description.waitFor();await page.evaluate(()=>{document.getElementById('description').style.display='none';document.querySelector('.visual').hidden=false;});await description.waitFor({state:'hidden'});
  await page.evaluate(()=>{document.getElementById('description').style.display='block';document.querySelector('.visual').hidden=true;});await description.waitFor({state:'visible'});
  assert.equal(await description.count(),1,'Visual/text switch restores same helper without duplicate controls');
+ await page.evaluate(()=>document.getElementById('description').setAttribute('data-rich-editor-active','true'));await description.waitFor({state:'hidden',timeout:2000});
+ await page.evaluate(()=>document.getElementById('description').setAttribute('data-rich-editor-active','false'));await description.waitFor({state:'visible',timeout:2000});
+ assert.equal(await description.count(),1,'Jira rich-editor cover switch must not duplicate tools');
  await page.screenshot({path:path.join(__dirname,'../test-output/composer-layout.png')});
  await page.addScriptTag({path:path.join(__dirname,'../src/ui-theme.js')});await page.addScriptTag({path:path.join(__dirname,'../src/jira-theme.js')});
  await helper.getByRole('button',{name:'Черновики и шаблоны',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Локальные черновики и шаблоны'});await dialog.waitFor();assert.equal(await dialog.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 255, 255)','Composer follows light Jira despite dark OS');await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();

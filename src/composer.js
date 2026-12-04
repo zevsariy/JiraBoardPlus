@@ -14,7 +14,7 @@
   return /^[A-Z][A-Z0-9_]*-\d+$/.test(key||'')?key:'Редактор / '+location.pathname;
  }
  const field=el=>['comment','description','summary'].includes(el.name)?el.name:el.id;
- const usable=el=>el?.isConnected&&!el.disabled&&!el.readOnly&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden'&&!el.closest('[aria-hidden="true"]');
+ const usable=el=>el?.isConnected&&!el.disabled&&!el.readOnly&&el.getAttribute('data-rich-editor-active')!=='true'&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden'&&!el.closest('[aria-hidden="true"]');
  function node(tag,text,parent){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;parent?.append(n);return n;}
  function button(parent,label,fn){const b=node('button',label,parent);b.type='button';b.onclick=fn;return b;}
  function state(el){let s=states.get(el);const c=context(el);if(!s||s.context!==c){s={id:uuid(),revision:0,context:c,original:el.value,text:el.value,chain:Promise.resolve()};states.set(el,s);}return s;}
@@ -25,7 +25,7 @@
    catch(e){status.textContent='Не сохранено: '+e.message;throw e;}
   });s.chain.catch(()=>{});return s.chain;
  }
- function attach(el){if(account()!==owner||!usable(el))return;const previous=controls.get(el);if(previous){if(!previous.isConnected){(el.closest('label')||el).insertAdjacentElement('afterend',previous);attached.set(el,previous);editorResize.observe(el);previous.hidden=!usable(el);}return;}state(el);
+ function attach(el){if(account()!==owner)return;const previous=controls.get(el);if(previous)previous.hidden=!usable(el);if(!usable(el))return;if(previous){if(!previous.isConnected){(el.closest('label')||el).insertAdjacentElement('afterend',previous);attached.set(el,previous);editorResize.observe(el);previous.hidden=!usable(el);}return;}state(el);
   const host=node('span');host.dataset.jbpComposerEditor=field(el);const root=host.attachShadow({mode:'open'});node('style',':host{display:block;clear:both;max-width:100%;margin:3px 0;box-sizing:border-box}:host([hidden]){display:none!important}button{font:12px system-ui;margin:4px;padding:4px 8px}span{font:12px system-ui;overflow-wrap:anywhere}details{display:inline-block;vertical-align:middle;margin-right:6px}summary{display:inline-block;font:700 10px/1.4 system-ui;padding:4px 6px;border:1px solid #8590a2;border-radius:6px;color:var(--ui-text,#172b4d);background:var(--ui-surface,#fff);cursor:pointer}summary:focus-visible{outline:2px solid #0052cc}details[open]{display:block}details[open]>div{display:flex;flex-wrap:wrap;gap:4px}button[hidden]{display:none!important}',root);
   const details=node('details',undefined,root),toggle=node('summary','JBP',details);toggle.setAttribute('aria-label','JBP — инструменты поля '+field(el));const actions=node('div',undefined,details);
   const status=node('span','',root);status.setAttribute('role','status');
@@ -98,8 +98,8 @@
  }
  const toolbar=node('div',undefined,document.body);toolbar.dataset.jbpComposer='';const root=toolbar.attachShadow({mode:'open'});node('style',':host{position:fixed;bottom:8px;left:8px;z-index:500}button{font:12px system-ui;padding:7px;border-radius:5px}',root);button(root,'Локальные черновики и шаблоны',()=>library());globalThis.JbpCompactPanel?.registerToolbar(toolbar);
  let queued=false;function scan(){queued=false;for(const [el,host]of attached)if(!el.isConnected){editorResize.unobserve(el);host.remove();attached.delete(el);}if(account()!==owner){editorResize.disconnect();toolbar.remove();document.querySelectorAll('[data-jbp-composer-editor]').forEach(n=>n.remove());if(opened)closeLibrary();return;}document.querySelectorAll(selector).forEach(attach);}
- const observer=new MutationObserver(records=>{if(!queued&&records.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&(n.matches?.(selector)||n.querySelector?.(selector))))){queued=true;requestAnimationFrame(scan);}});
+ const observer=new MutationObserver(records=>{if(!queued&&records.some(r=>(r.type==='attributes'&&r.target.matches?.(selector))||[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&(n.matches?.(selector)||n.querySelector?.(selector))))){queued=true;requestAnimationFrame(scan);}});
  document.addEventListener('focusin',e=>{if(e.target.matches?.(selector))attach(e.target);});
  addEventListener('focus',scan);
- observer.observe(document.body,{childList:true,subtree:true});scan();
+ observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['data-rich-editor-active']});scan();
 })();
