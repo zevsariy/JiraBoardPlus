@@ -22,10 +22,13 @@
  async function open(mode){if(opened)return;opened=true;const opener=document.activeElement;
   const host=node('div',undefined,document.body);host.dataset.jbpIssueAssistantDialog='';const root=host.attachShadow({mode:'open'});
   node('style','dialog{box-sizing:border-box;font:14px/1.5 system-ui;width:760px;max-width:calc(100vw - 40px);max-height:85vh;overflow:auto;padding:20px;border:1px solid #8590a2;border-radius:8px;background:#fff;color:#172b4d}label{display:block;margin:10px 0}textarea,input,select{box-sizing:border-box;width:100%;font:inherit}textarea{min-height:100px}button{max-width:100%;white-space:normal;font:inherit;padding:7px;margin:4px}pre{white-space:pre-wrap;overflow-wrap:anywhere}button:focus-visible{outline:2px solid #388bff}',root);
+  globalThis.JbpUI?.mount(root,true);
   const box=node('dialog',undefined,root);box.setAttribute('aria-label','ИИ-помощник задачи');let busy=false,activeId,record,unsaved=false,config,snap,verified,verifiedPage,ackStamp;
   const close=()=>{if(busy){status.textContent='Дождитесь завершения операции или отмените анализ.';return;}opened=false;for(const t of ['keydown','keypress','keyup'])removeEventListener(t,shield,true);box.close();host.remove();opener?.focus();};
   const shield=e=>{if(e.composedPath().includes(host)){e.stopImmediatePropagation();if(e.type==='keydown'&&e.key==='Escape'&&!e.isComposing){e.preventDefault();close();}}};for(const t of ['keydown','keypress','keyup'])addEventListener(t,shield,true);
-  box.addEventListener('cancel',e=>{e.preventDefault();close();});button(box,'Закрыть',close);node('h2','ИИ-помощник · '+key,box);
+  box.addEventListener('cancel',e=>{e.preventDefault();close();});const header=node('header',undefined,box);header.className='assistant-header';button(header,'Закрыть',close);node('h2','ИИ-помощник · '+key,header);
+  node('style','dialog .assistant-header{position:sticky;top:-20px;z-index:2;background:var(--ui-surface,#fff);color:var(--ui-text,#172b4d);padding:10px 0;border-bottom:1px solid var(--ui-line,#b3bac5)}dialog .assistant-header>button{float:right;margin-left:8px}dialog .assistant-header h2{font-size:17px;margin:5px 0;min-height:32px}dialog .assistant-header:after{content:"";display:block;clear:both}',root);
+
   button(box,'Общая библиотека результатов ИИ',()=>act(()=>rpc('library')));const status=node('p','',box);status.setAttribute('role','status');
   const input=(label,value='',tag='textarea')=>{const l=node('label',label,box),n=node(tag,undefined,l);n.setAttribute('aria-label',label);n.value=value;return n;};
   const modePick=input('Действие','','select');for(const [v,t] of [['review','Проверить описание'],['rewrite','Предложить описание']])node('option',t,modePick).value=v;modePick.value=mode;

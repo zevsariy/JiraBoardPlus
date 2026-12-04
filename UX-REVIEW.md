@@ -4,6 +4,7 @@ Scope: improve the remaining JBP screens for fewer steps, clearer actions and co
 
 ## Completed focused improvements
 
+- Long composer/assistant dialogs: sticky close/header, draft/template section jumps, shared assistant theme, focus and draft-retention checks.
 - Shared JBP launcher: local tool search, keyboard activation, explanatory labels, reduced motion.
 - Personal queue: bulk visible selection, hidden-selection count, empty/filter states, shorter actions.
 - Personal workspace archive: selection summary, cancel/reset, invalidation on file change.
@@ -15,8 +16,8 @@ Evidence and commands are recorded in UI-AUDIT-2026-12-04.md. These focused pass
 ## Remaining review
 
 - Popup/onboarding: baseline UI and onboarding flows passed; final visual/action hierarchy review remains. Settings-center search pass completed; final integrated review remains.
-- Composer/template library and builder: editing flow, preview, errors and long dialogs.
-- Issue assistant: safe local preview and clear action separation, without sending or publishing.
+- Composer/template library and builder: long-dialog pass completed; final end-to-end editing and preview review remains.
+- Issue assistant: shared theme and sticky-close pass completed; final local-preview/action-clarity review remains, without sending or publishing.
 - Reports/metrics/type comparison: setup versus results, manual refresh, filters, empty/errors/export.
 - Control, tools, diagnostics, roadmap: information hierarchy and primary task clarity.
 - Board panels and native dashboard editor: common navigation, local preview/save/cancel and keyboard.

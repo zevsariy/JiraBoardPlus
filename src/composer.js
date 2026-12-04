@@ -44,8 +44,12 @@
   const close=()=>{opened=false;for(const type of ['keydown','keypress','keyup'])removeEventListener(type,shield,true);dialog.close();host.remove();if(target?.isConnected)target.focus();};
   closeLibrary=close;
   const shield=e=>{if(e.composedPath().includes(host)){e.stopImmediatePropagation();if(e.type==='keydown'&&e.key==='Escape'&&!e.isComposing){e.preventDefault();close();}}};for(const type of ['keydown','keypress','keyup'])addEventListener(type,shield,true);
-  dialog.addEventListener('cancel',e=>{e.preventDefault();close();});button(dialog,'Закрыть',close);
-  node('h2','Локальные черновики и шаблоны',dialog);
+  dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
+  const header=node('header',undefined,dialog);header.className='composer-header';button(header,'Закрыть',close);node('h2','Локальные черновики и шаблоны',header);
+  const sections=node('nav',undefined,header);sections.setAttribute('aria-label','Разделы библиотеки');
+  for(const [id,label]of [['drafts','К черновикам'],['templates','К шаблонам']])button(sections,label,()=>{const heading=body.querySelector('[data-composer-section="'+id+'"] h3');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});heading.scrollIntoView({block:'start'});}});
+  node('style','dialog .composer-header{position:sticky;top:-20px;z-index:2;background:var(--ui-surface,#fff);color:var(--ui-text,#172b4d);padding:10px 0;border-bottom:1px solid var(--ui-line,#b3bac5)}dialog .composer-header>button{float:right;margin-left:8px}dialog .composer-header h2{font-size:17px;margin:5px 0 10px}dialog .composer-header nav{display:flex;flex-wrap:wrap;gap:8px}dialog .composer-header nav button{margin:0;font-size:13px}dialog [data-composer-section] h3{scroll-margin-top:150px}dialog [role=status]:empty{display:none}',root);
+
   node('p','Тексты хранятся в этом профиле браузера. Отправляйте их штатной кнопкой Jira. После отправки удалите ненужный черновик вручную. Для визуального редактора переключитесь в текстовый режим; форматирование HTML здесь не восстанавливается.',dialog);
   const status=node('p','',dialog);status.setAttribute('role','status');const body=node('div',undefined,dialog);
   async function action(fn){try{await fn();}catch(e){status.textContent=e.message;}}
@@ -55,7 +59,7 @@
   function check(el){if(!usable(el)||account()!==owner||context(el)!==targetContext||targetContext.startsWith('Редактор /'))throw Error('Откройте нужное поле в текстовом режиме и вызовите библиотеку рядом с ним.');}
   async function render(){
    const data=await rpc({op:'get'});body.replaceChildren();
-   const drafts=node('section',undefined,body);node('h3','Восстановление черновика',drafts);
+   const drafts=node('section',undefined,body);drafts.dataset.composerSection='drafts';node('h3','Восстановление черновика',drafts);
    const select=input(drafts,'Сохранённые копии','','select');
    node('option','Выберите черновик',select).value='';
    for(const d of [...data.drafts].sort((a,b)=>b.updatedAt-a.updatedAt)){const o=node('option',d.context+' · '+d.field+' · '+new Date(d.updatedAt).toLocaleString(),select);o.value=d.id;}
@@ -65,7 +69,7 @@
    select.onchange=()=>{chosen=data.drafts.find(d=>d.id===select.value);preview.value=chosen?.text||'';original.value=chosen?.original||'';warning.textContent=chosen&&target?(chosen.context!==context(target)||chosen.field!==field(target)?'Это другое поле или задача. Скопируйте текст вручную.':target.value!==chosen.original?'Текущий текст отличается от исходного. Перед заменой будет сохранена отдельная копия.':'Можно восстановить в открытое поле.'):'Откройте библиотеку рядом с полем для восстановления или скопируйте текст.';};
    button(drafts,'Восстановить в поле',()=>action(async()=>{check(target);if(!chosen||chosen.context!==context(target)||chosen.field!==field(target))throw Error('Выберите черновик этого поля и задачи.');const before=target.value,value=chosen.text;await preserve(target);check(target);if(target.value!==before)throw Error('Поле изменилось. Повторите восстановление.');assign(target,value);status.textContent='Восстановлено в редактор. Отправка в Jira не выполнялась.';}));
    button(drafts,'Удалить выбранный черновик',()=>action(async()=>{if(!chosen)return;await rpc({op:'draftDelete',id:chosen.id,revision:chosen.revision});await render();status.textContent='Черновик удалён.';}));
-   const templates=node('section',undefined,body);node('h3','Личные шаблоны задач и комментариев',templates);
+   const templates=node('section',undefined,body);templates.dataset.composerSection='templates';node('h3','Личные шаблоны задач и комментариев',templates);
    const pick=input(templates,'Шаблон','','select');node('option','Новый шаблон',pick).value='';
    const formContext=()=>{const f=target?.closest('form');const values=n=>{const el=f?.querySelector('[name="'+n+'"]');const label=el?.selectedOptions?.[0]?.textContent||'';return [el?.value,label,label.match(/\(([A-Z][A-Z0-9_]*)\)/)?.[1]].filter(Boolean);};return {project:values('pid'),issueType:values('issuetype')};};
    const ctx=formContext();
