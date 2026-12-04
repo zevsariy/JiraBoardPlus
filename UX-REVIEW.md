@@ -4,6 +4,8 @@ Scope: improve the remaining JBP screens for fewer steps, clearer actions and co
 
 ## Completed focused improvements
 
+- Team profile: cancellable import preview, late-validation guard and focused return; selected navigation hover colors fixed across page themes (red/green regression).
+
 - Diagnostics: saved reports open directly to conclusions with heading focus; keyboard section navigation and control/panel associations. Existing passive/probe/export lifecycle retested offline.
 
 - Type comparison: unapplied-parameter status, local cancellation/focus return, unchanged results until explicit apply; tested with local fixture.
@@ -25,7 +27,7 @@ Evidence and commands are recorded in UI-AUDIT-2026-12-04.md. These focused pass
 - Composer/template library and builder: long-dialog pass completed; final end-to-end editing and preview review remains.
 - Issue assistant: shared theme and sticky-close pass completed; final local-preview/action-clarity review remains, without sending or publishing.
 - Reports/metrics/type comparison: setup versus results, manual refresh, filters, empty/errors/export.
-- Control, tools, diagnostics, roadmap: information hierarchy and primary task clarity.
+- Control/tools/diagnostics/roadmap focused review completed: workflow, visual hierarchy, manual load/local results, archive/import, navigation and large-plan handling. Include in final full-suite verification.
 - Board panels and native dashboard editor: common navigation, local preview/save/cancel and keyboard.
 - General settings restore/help: explanations, progress and recovery.
 
