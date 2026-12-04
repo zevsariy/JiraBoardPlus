@@ -26,6 +26,17 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
  const initialCalls=calls.length;
  const widget=page.locator('[data-widget="type-comparison"]'),key='jbpDashboard:'+encodeURIComponent('https://jira.example.com')+':2:analytics',apply=()=>widget.getByRole('button',{name:'Применить сравнение типов',exact:true}).click();
  assert.equal(await page.locator('[data-widget="bug-relations"]').count(),0);assert.equal(await page.locator('#metric-bugs-field').count(),0);assert.equal(await widget.getByRole('button',{name:'Итого · Завершено: 3',exact:true}).count(),1);
+ const beforeDraft=await page.evaluate(()=>JSON.stringify(globalThis.savedState));
+ await page.locator('#metric-comparison-release').selectOption('id:43');
+ await widget.getByRole('status').filter({hasText:'Таблица ниже показывает прежний результат'}).waitFor();
+ await widget.screenshot({path:'test-output/type-comparison-pending.png'});
+ assert.equal(await widget.getByRole('button',{name:'Итого · Завершено: 3',exact:true}).count(),1);
+ await widget.getByRole('button',{name:'Отменить изменения параметров',exact:true}).click();
+ assert.equal(await page.locator('#metric-comparison-release').inputValue(),'');
+ assert.equal(await page.locator('#metric-comparison-release').evaluate(el=>el===document.activeElement),true);
+ assert.equal(await widget.locator('.analytics-comparison-pending').isVisible(),false);
+ assert.equal(await page.evaluate(()=>JSON.stringify(globalThis.savedState)),beforeDraft);
+ assert.equal(calls.length,initialCalls,'Draft selection and cancel are local');
  await page.locator('#metric-comparison-release').selectOption('id:42');await apply();await page.waitForFunction(key=>savedState[key].comparison.release==='id:42',key);
  assert.equal(await widget.getByRole('button',{name:'Итого · Завершено: 2',exact:true}).count(),1);assert.equal(await widget.getByRole('button',{name:'Task · Среднее: 15',exact:true}).count(),1);assert.equal(await widget.getByRole('button',{name:'Bug · Среднее: 16',exact:true}).count(),1);assert.match(await widget.textContent(),/Без полной истории: 1/);
  await widget.getByRole('button',{name:'Task · Завершено: 1',exact:true}).click();assert.match(await page.locator('#flow-drill-title').textContent(),/Task/);assert.equal(calls.length,initialCalls,'Release filter and drill are local');

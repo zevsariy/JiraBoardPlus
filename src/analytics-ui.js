@@ -99,7 +99,12 @@ globalThis.JbpAnalyticsUI=(()=>{
    const c=A.comparisonConfig(current.comparison),releases=new Map(data.rows.flatMap(r=>(r.releases||[]).map(v=>[v.key,v.name+(v.key.startsWith('id:')?' · #'+v.key.slice(3):'')])));
    if(c.release&&c.release!=='none'&&!releases.has(c.release))releases.set(c.release,c.release+' · нет в загруженной выборке');
    const form=el('form',null,'analytics-cross-controls'),release=options('comparison-release',[['','Все релизы'],['none','Без релиза'],...[...releases].sort((a,b)=>a[1].localeCompare(b[1]))],c.release),process=options('comparison-process',[['lead','От создания до завершения'],['cycle','Cycle Time · от начала работы']],c.process),unit=options('comparison-unit',[['days','Дни'],['hours','Часы']],c.unit),submit=el('button','Применить сравнение типов'),error=el('p',null,'analytics-comparison-error');submit.type='submit';
-   form.append(label('Релиз · Fix Version',release),label('Измеряемое время',process),label('Единицы',unit),submit,error);target.append(form);
+   const pending=el('p',null,'analytics-comparison-pending'),reset=button('Отменить изменения параметров',()=>{release.value=c.release;process.value=c.process;unit.value=c.unit;updatePending();release.focus();});
+   pending.setAttribute('role','status');error.setAttribute('role','alert');
+   function updatePending(){const dirty=release.value!==c.release||process.value!==c.process||unit.value!==c.unit;pending.textContent=dirty?'Параметры изменены. Таблица ниже показывает прежний результат. Нажмите «Применить сравнение типов» для локального пересчёта.':'';pending.hidden=!dirty;reset.hidden=!dirty;}
+   for(const input of [release,process,unit])input.addEventListener('change',updatePending);
+   updatePending();
+   form.append(label('Релиз · Fix Version',release),label('Измеряемое время',process),label('Единицы',unit),submit,reset,pending,error);target.append(form);
    form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{const comparison=A.comparisonConfig({release:release.value,process:process.value,unit:unit.value});if(!await persist({...current,comparison}))error.textContent=message.textContent;}catch(e){error.textContent=e.message;}finally{submit.disabled=false;}};
    let report;try{report=A.compareTypes(rows,c,effectiveCalendar(),data.range,Date.parse(data.loadedAt),data.rules);}catch(e){error.textContent=e.message;return;}
    const date=t=>new Date(t).toISOString().slice(0,10),releaseName=c.release==='none'?'Без релиза':c.release?releases.get(c.release):'Все релизы';

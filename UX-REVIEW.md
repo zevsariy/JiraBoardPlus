@@ -4,6 +4,8 @@ Scope: improve the remaining JBP screens for fewer steps, clearer actions and co
 
 ## Completed focused improvements
 
+- Type comparison: unapplied-parameter status, local cancellation/focus return, unchanged results until explicit apply; tested with local fixture.
+
 - JQL reports: local row search, result counts, empty state, keyboard reset and independent per-report queries retained across rerenders.
 
 - Long composer/assistant dialogs: sticky close/header, draft/template section jumps, shared assistant theme, focus and draft-retention checks.
