@@ -6,7 +6,7 @@ importScripts('board-workspace-core.js', 'board-workspace-store.js');
 importScripts('native-dashboard-core.js', 'native-dashboard-store.js');
 importScripts('quick-navigation-core.js','quick-navigation-worker.js');
 importScripts('personal-archive-core.js', 'personal-archive-worker.js');
-importScripts('network-core.js', 'connection.js', 'reports-core.js', 'board-core.js', 'sprint-core.js', 'tools-core.js', 'tools-store.js', 'notes-core.js', 'ai-core.js');
+importScripts('network-core.js', 'connection.js', 'reports-core.js', 'board-core.js', 'sprint-core.js', 'tools-core.js', 'tools-store.js', 'ai-core.js');
 importScripts('network-worker.js', 'network-client.js');
 importScripts('diagnostics-core.js', 'diagnostics-probe.js', 'diagnostics-worker.js');
 importScripts('control-core.js', 'roadmap-core.js', 'analytics-core.js', 'restore-core.js', 'restore-worker.js');
@@ -24,7 +24,7 @@ async function scheduleNext(state) {
 }
 let chain = Promise.resolve();
 const serial = fn => { const next = chain.then(fn); chain = next.catch(() => {}); return next; };
-const CONTENT_FILES = ["src/runtime-messages.js", "src/compact-panel.js", "src/work-calendar-core.js", "src/network-client.js", "src/control-core.js", "src/ui-theme.js", "src/jira-theme.js", "src/api.js", "src/team-panel.js", "src/content.js", "src/board-core.js", "src/board-workspace-core.js", "src/compact-board.js", "src/board-workspace.js", "src/active-board.js", "src/native-refresh.js", "src/sprint-core.js", "src/sprint-client.js", "src/sprint-capacity.js", "src/vendor/marked.umd.js", "src/ai-markdown.js", "src/ai-ui.js", "src/ai-board.js", "src/sprint-ui.js", "src/sprint-report.js", "src/private-notes.js"];
+const CONTENT_FILES = ["src/runtime-messages.js", "src/compact-panel.js", "src/work-calendar-core.js", "src/network-client.js", "src/control-core.js", "src/ui-theme.js", "src/jira-theme.js", "src/api.js", "src/team-panel.js", "src/content.js", "src/board-core.js", "src/board-workspace-core.js", "src/compact-board.js", "src/board-workspace.js", "src/active-board.js", "src/native-refresh.js", "src/sprint-core.js", "src/sprint-client.js", "src/sprint-capacity.js", "src/vendor/marked.umd.js", "src/ai-markdown.js", "src/ai-ui.js", "src/ai-board.js", "src/sprint-ui.js", "src/sprint-report.js"];
 function isJiraPage(url,base){return !!base && typeof url==='string' && url.startsWith(base+'/');}
 async function broadcastPrefs(prefs,base){if(base===undefined)base=(await read()).baseUrl;if(!base)return;const tabs=await chrome.tabs.query({url:new URL(base).origin+'/*'});await Promise.allSettled(tabs.filter(t=>isJiraPage(t.url,base)).map(t=>chrome.tabs.sendMessage(t.id,{type:'boardPrefsChanged',prefs})));}
 async function syncContent(){
@@ -258,23 +258,6 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if(['nativeRefreshConfigure','nativeRefreshNow'].includes(message.type)){nativeRefreshMessage(message,sender).then(data=>reply({ok:true,data}),error=>reply({ok:false,error:error.message}));return true;}
   if(['embeddedOpen','embeddedConnection','embeddedStore','embeddedPage','embeddedReport','embeddedTools','embeddedPrefs','embeddedRoadmapStore'].includes(message.type)){embeddedMessage(message,sender).then(data=>reply({ok:true,data}),error=>reply({ok:false,error:error.message}));return true;}
   if(['aiGet','aiSave','aiAnalyze','aiCancel','aiBoardData'].includes(message.type)){aiMessage(message,sender).then(data=>reply({ok:true,data}),e=>reply({ok:false,error:e.message}));return true;}
-  if(sender.id===chrome.runtime.id && message.type==='privateNotes'){
-    serial(async()=>{
-      const base=JbpConnection.from(await read()).baseUrl;
-      if(!isJiraPage(sender.url,base))throw new Error('Личные заметки доступны только на настроенной Jira.');
-      const prefs={...JbpBoard.defaults,...(await chrome.storage.local.get('jbpBoardPrefs')).jbpBoardPrefs};
-      if(!prefs.visuals||!prefs.privateNotes)throw new Error('Личные заметки выключены в настройках.');
-      const key=JbpNotes.storageKey(base,message.issueKey),state=(await chrome.storage.local.get(key))[key]||{revision:0,notes:[]};
-      if(message.op==='list')return state;
-      const next=JbpNotes.change(state,message);
-      await chrome.storage.local.set({[key]:next});
-      // Only an invalidation signal crosses tabs. Note contents stay in trusted storage until requested.
-      const tabs=await chrome.tabs.query({url:new URL(base).origin+'/*'});
-      await Promise.allSettled(tabs.filter(t=>isJiraPage(t.url,base)).map(t=>chrome.tabs.sendMessage(t.id,{type:'privateNotesChanged',issueKey:message.issueKey})));
-      return next;
-    }).then(data=>reply({ok:true,data}),error=>reply({ok:false,error:error.message}));return true;
-  }
-
   if(sender.id===chrome.runtime.id&&sender.url===chrome.runtime.getURL('tools.html')&&message.type==='tools'){
     serial(()=>toolsCommand(message)).then(data=>reply({ok:true,data}),error=>reply({ok:false,error:error.message}));return true;
   }
@@ -378,7 +361,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       if(!/^(?:[A-Z][A-Z0-9_]*|[0-9]+)$/.test(project))throw new Error('Укажите ключ проекта или его числовой ID.');
       if(!await chrome.permissions.contains({origins:[new URL(baseUrl).origin+'/*']}))throw new Error('Доступ к адресу Jira не предоставлен.');
       const stored=(await chrome.storage.local.get('jbpBoardPrefs')).jbpBoardPrefs||{};
-      const allowed=['workStatusNames','doneStatusNames','doneCategory','visuals','team','privateNotes','daily','scope','age','backlog','build','sprintTools','source','timeUnit'];
+      const allowed=['workStatusNames','doneStatusNames','doneCategory','visuals','team','daily','scope','age','backlog','build','sprintTools','source','timeUnit'];
       const patch=Object.fromEntries(allowed.filter(k=>Object.hasOwn(message.prefs||{},k)).map(k=>[k,message.prefs[k]]));
       const prefs=JbpBoard.validate({...stored,...patch});
       if(baseUrl!==JbpConnection.from(state).baseUrl){

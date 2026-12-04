@@ -76,7 +76,7 @@ const assert = require('node:assert/strict');
     await popup.locator('#calendar').filter({ visible: true }).count();
     await popup.waitForFunction(() => document.getElementById('calendar').value === 'normalHours');
     assert.equal(await popup.locator('#daily').isChecked(), false);
-    await popup.locator('.settings-nav a[href="#boards"]').click();await popup.locator('#daily-settings summary').click();await popup.locator('#time-settings>details>summary').click();await popup.locator('#daily').check();await popup.locator('#privateNotes').check(); await popup.locator('#age').check();
+    await popup.locator('.settings-nav a[href="#boards"]').click();await popup.locator('#daily-settings summary').click();await popup.locator('#time-settings>details>summary').click();assert.equal(await popup.locator('#privateNotes').count(),0,'Removed notes setting must not reappear');await popup.locator('#daily').check();await popup.locator('#age').check();
     await popup.locator('#timeUnit').selectOption('weeks');await popup.locator('#timeMode').selectOption('total');await popup.locator('#save-main').click();await popup.locator('#status').filter({hasText:'Сохранено'}).waitFor();await popup.locator('.settings-nav a[href="#team"]').click();await popup.locator('#workStatusNames').fill(' In Progress, in progress ');await popup.locator('#doneStatusNames').fill('Closed, Obsolete');await popup.locator('#doneCategory').uncheck();
     await popup.getByRole('button', { name: 'Сохранить раздел', exact: true }).click();
     await popup.locator('#status').filter({ hasText: 'Сохранено' }).waitFor();

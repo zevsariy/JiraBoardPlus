@@ -10,7 +10,7 @@ Provide a unified workspace for viewing, organizing and analyzing the user's Jir
 
 | Permission | Justification |
 | --- | --- |
-| storage | Store user preferences, configured Jira connection, JQL definitions and results, private notes, snapshots and local release plans in this browser profile. Optional AI connection settings, including a user-supplied API key, are also stored locally. |
+| storage | Store user preferences, configured Jira connection, JQL definitions and results, retained legacy notes, snapshots and local release plans in this browser profile. Optional AI connection settings, including a user-supplied API key, are also stored locally. |
 | unlimitedStorage | Retain user-requested issue snapshots, query results and release-plan backups that can exceed standard local extension storage quotas. No developer-hosted storage is used. |
 | alarms | Schedule user-configured JQL queries and resume their scheduling when Chrome starts. |
 | notifications | Show query names and counts of added, removed and changed issues for enabled notifications, plus a user-triggered test notification. |
@@ -23,7 +23,7 @@ Provide a unified workspace for viewing, organizing and analyzing the user's Jir
 
 Для декларации типов данных релевантны:
 
-- **Website content:** данные задач и выбранные поля Jira, описания/история для соответствующих функций, пользовательский текст личных заметок.
+- **Website content:** данные задач и выбранные поля Jira, описания/история для соответствующих функций, пользовательский текст шаблонов и черновиков. Старые данные удалённой функции заметок сохраняются локально без нового сбора.
 - **Personally identifiable information:** имена и идентификаторы пользователей Jira, например исполнителей.
 - **Authentication information:** необязательный API-ключ ИИ хранится локально и передаётся выбранному endpoint. Пароль Jira не собирается; сессию прикладывает браузер без чтения cookies через API расширения.
 

@@ -10,10 +10,10 @@ function profileFixture(){
 const profile=()=>({schema:'jira-board-plus/team-profile/v1',origin:'https://jira.example.com',context:'',visual:{daily:false},refinement:{types:[]},profiles:{},queries:[]});
 const query=n=>({name:'Q'+n,jql:'project = A'+n,columns:['summary'],minutes:60,notify:'new',enabled:false});
 test('old profile preserves omitted and future preferences; backup is previous state without secrets',async()=>{
- const f=profileFixture(),b=await f.call({op:'validate',bundle:{...profile(),visual:{daily:false,privateNotes:true}}});assert.deepEqual(Object.keys(b.visual).sort(),['daily','privateNotes']);
+ const f=profileFixture(),b=await f.call({op:'validate',bundle:{...profile(),visual:{daily:false,build:true}}});assert.deepEqual(Object.keys(b.visual).sort(),['build','daily']);
  await f.call({op:'import',bundle:b});assert.equal(f.state.jbpBoardPrefs.daily,false);assert.equal(f.state.jbpBoardPrefs.staleDays,9);assert.equal(f.state.jbpBoardPrefs.futureKey,'keep');
  const backup=await f.call({op:'backupExport'});assert.equal(backup.visual.daily,true);assert.equal(backup.visual.staleDays,9);assert.doesNotMatch(JSON.stringify(backup),/secret|snapshots|results/);
- await f.call({op:'import',bundle:backup});assert.equal(f.state.jbpBoardPrefs.daily,true);assert.equal(f.state.jbpBoardPrefs.privateNotes,false);assert.equal(f.state.jbpAI.key,'secret');assert.equal(f.state.jbpReportsV1.results.keep,1);
+ await f.call({op:'import',bundle:backup});assert.equal(f.state.jbpBoardPrefs.daily,true);assert.equal(f.state.jbpBoardPrefs.build,false);assert.equal(f.state.jbpAI.key,'secret');assert.equal(f.state.jbpReportsV1.results.keep,1);
 });
 test('context mismatch with no queries and query overflow leave storage unchanged',async()=>{
  const f=profileFixture(),before=JSON.stringify(f.state);await assert.rejects(f.call({op:'import',bundle:{...profile(),context:'/jira'}}),/Context/);assert.equal(JSON.stringify(f.state),before);
