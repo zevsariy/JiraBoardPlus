@@ -21,3 +21,6 @@ The user explicitly requested active use of relevant skills. Read the installed 
 For each fixed issue, record reproduction, cause, regression command/result and any remaining live-verification gap in the audit report. Distinguish isolated fixture checks from verification on the user's Jira.
 
 During the current audit: do not send data to AI, publish Jira comments or change the user's current settings. Accumulate fixes for one later update; do not publish another release until the user asks for that update. This overrides the general immediate-release workflow above for this audit.
+
+
+For UX/UI work, also apply `frontend-design` (clear hierarchy and plain action labels), `interaction-design` (immediate feedback, short non-blocking motion and reduced-motion support), and `design-system-patterns` (reuse existing semantic theme tokens). Keep JBP as one compact header entry; optimize frequent actions without adding floating toolbars or new persistent preferences. Verify the resulting UI visually as well as with keyboard and offline regression checks.

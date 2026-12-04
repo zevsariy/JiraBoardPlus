@@ -10,9 +10,17 @@ globalThis.JbpCompactPanel ??= (() => {
     for(const host of toolbars)if(!host.isConnected&&host.getRootNode()!==hub?.host.shadowRoot)toolbars.delete(host);
     if(!toolbars.size&&(!pool&&!([...boardPanels.values()].some(p=>p.global))||!boardPanels.size)){hub?.host.remove();hub=null;return;}
     if(!hub){
-      const host=document.createElement('div');host.dataset.jbpPanelHub='';host.style.cssText='display:inline-block;vertical-align:middle;margin:4px 8px';const root=host.attachShadow({mode:'open'}),list=document.createElement('nav');list.setAttribute('aria-label','Инструменты JBP');root.append(list);
-      const css=document.createElement('style');css.textContent=':host([data-jbp-panel-hub]) [data-jbp-panel-body]{width:max-content;max-width:calc(100vw - 24px)}nav{display:grid;gap:4px;width:300px;max-width:calc(100vw - 46px)}nav a[role=button]{display:block;padding:8px 10px;border-radius:4px;color:var(--ui-text,#172b4d);text-decoration:none;font:13px/1.4 system-ui}nav a[role=button]:hover{background:var(--ui-hover,#e9f2ff)}nav button{font:13px system-ui;padding:6px 10px;border:1px solid #b3bac5;border-radius:4px;background:var(--ui-surface,#fff);color:var(--ui-text,#172b4d);cursor:pointer}nav button:focus-visible{outline:2px solid #0052cc;outline-offset:2px}';root.append(css);
-      const panel=mount(root,'JBP');panel.toggle.textContent='JBP';panel.toggle.title='Jira Board Plus — инструменты и разделы';panel.toggle.dataset.jbpIcon='';globalThis.JbpUI?.mount(root,true);hub={...panel,host,list,signature:''};
+      const host=document.createElement('div');host.dataset.jbpPanelHub='';host.style.cssText='display:inline-block;vertical-align:middle;margin:4px 8px';const root=host.attachShadow({mode:'open'}),list=document.createElement('nav');list.setAttribute('aria-label','Инструменты JBP');const heading=document.createElement('h2');heading.textContent='Jira Board Plus';heading.className='hub-heading';const search=document.createElement('input');search.type='search';search.dataset.jbpHubSearch='';search.placeholder='Найти инструмент…';search.setAttribute('aria-label','Найти инструмент JBP');const empty=document.createElement('p');empty.textContent='Ничего не найдено. Попробуйте «доска», «очередь» или «шаблоны».';empty.className='hub-empty';empty.setAttribute('role','status');empty.hidden=true;const help=document.createElement('p');help.className='hub-empty';help.textContent='↓ выбрать · Enter открыть единственный результат · Esc назад';root.append(heading,search,list,empty,help);
+      const textOf=n=>[n.textContent,...[...n.querySelectorAll('*')].filter(el=>el.shadowRoot).map(el=>textOf(el.shadowRoot)),...(n.shadowRoot?[textOf(n.shadowRoot)]:[])].join(' ');
+      const filter=()=>{const query=search.value.trim().toLocaleLowerCase();let count=0;for(const row of list.children){const matches=!query||textOf(row).toLocaleLowerCase().includes(query);row.hidden=!matches;if(matches)count++;}empty.hidden=count>0;};
+      search.addEventListener('input',filter);
+      const actions=n=>[...n.querySelectorAll('button,a[role=button]'),...[...n.querySelectorAll('*')].filter(el=>el.shadowRoot).flatMap(el=>actions(el.shadowRoot))].filter(el=>!el.disabled&&el.getClientRects().length>0);
+      search.addEventListener('keydown',e=>{if(e.isComposing)return;const found=actions(list);if(e.key==='ArrowDown'&&found.length){e.preventDefault();found[0].focus();}else if(e.key==='Enter'&&search.value.trim()&&found.length===1){e.preventDefault();found[0].click();}});
+
+      search.addEventListener('keydown',e=>{if(e.key==='Escape'&&search.value){e.preventDefault();e.stopPropagation();search.value='';filter();}});
+
+      const css=document.createElement('style');css.textContent=':host([data-jbp-panel-hub]) [data-jbp-panel-body]{width:max-content;max-width:calc(100vw - 24px)}nav{display:grid;gap:4px;width:300px;max-width:calc(100vw - 46px)}nav a[role=button]{display:block;padding:8px 10px;border-radius:4px;color:var(--ui-text,#172b4d);text-decoration:none;font:13px/1.4 system-ui}nav a[role=button]:hover{background:var(--ui-hover,#e9f2ff)}nav button{font:13px system-ui;padding:6px 10px;border:1px solid #b3bac5;border-radius:4px;background:var(--ui-surface,#fff);color:var(--ui-text,#172b4d);cursor:pointer}nav button:focus-visible{outline:2px solid var(--ui-primary,#0052cc);outline-offset:2px}.hub-heading{font:650 15px/1.4 system-ui;margin:2px 2px 12px;color:var(--ui-text,#172b4d)}input[type=search]{box-sizing:border-box;width:100%;font:13px/1.4 system-ui;padding:10px 12px;margin:0 0 10px;border:1px solid var(--ui-line,#b3bac5);border-radius:8px;background:var(--ui-surface,#fff);color:var(--ui-text,#172b4d)}input:focus-visible{outline:2px solid var(--ui-primary,#0052cc);outline-offset:2px}nav>[hidden],.hub-empty[hidden]{display:none!important}nav>button{text-align:left;border:0;border-radius:6px;padding:10px;min-height:40px}nav>button:hover{background:var(--ui-hover,#e9f2ff)}nav small{display:block;margin-top:3px;font:12px/1.4 system-ui;color:var(--ui-muted,#506367)}.hub-empty{max-width:290px;font:13px/1.5 system-ui;color:var(--ui-muted,#506367)}';root.append(css);
+      const panel=mount(root,'JBP');panel.toggle.textContent='JBP';panel.toggle.title='Jira Board Plus — инструменты и разделы';panel.toggle.dataset.jbpIcon='';globalThis.JbpUI?.mount(root,true);hub={...panel,host,list,filter,signature:''};panel.body.addEventListener('toggle',()=>{if(panel.body.matches(':popover-open')){search.value='';filter();search.focus({preventScroll:true});}});
     }
     // Stay outside Jira's card lists. Never move cards or the existing panel hosts.
     const header=document.querySelector('#header .aui-header-primary, .aui-header-primary');
@@ -21,8 +29,8 @@ globalThis.JbpCompactPanel ??= (() => {
     else if(hub.host.parentNode!==document.body)document.body.prepend(hub.host);
     const panels=[...boardPanels.values()].sort((a,b)=>a.order-b.order),signature=panels.map(p=>p.id).join('|')+';'+[...toolbars].map(h=>h.dataset.jbpToolId).join('|');
     if(signature===hub.signature)return;hub.signature=signature;hub.list.replaceChildren();
-    for(const panel of panels){const button=document.createElement('button');button.type='button';button.textContent=panel.title;button.addEventListener('click',()=>{hub.body.hidePopover();panel.body.showPopover();panel.position();panel.body.querySelector('button:not(:disabled),input:not(:disabled),select:not(:disabled)')?.focus({preventScroll:true});});hub.list.append(button);}
-    for(const host of toolbars)hub.list.append(host);
+    for(const panel of panels){const button=document.createElement('button');button.type='button';button.textContent=panel.title;button.setAttribute('aria-label',panel.title);const hint={'Личная доска':'Вид, колонки и фильтры только для вас','Данные карточек':'Поля, сроки и время в статусе','Обновление Jira':'Когда обновлять данные доски','ИИ для задачи':'Проверить или улучшить описание'}[panel.title];if(hint){const detail=document.createElement('small');detail.textContent=hint;button.append(detail);}button.addEventListener('click',()=>{hub.body.hidePopover();panel.body.showPopover();panel.position();panel.body.querySelector('button:not(:disabled),input:not(:disabled),select:not(:disabled)')?.focus({preventScroll:true});});hub.list.append(button);}
+    for(const host of toolbars){const row=document.createElement('div');row.append(host);hub.list.append(row);}hub.filter();
   }
   function scheduleBoard(){if(!queued){queued=true;queueMicrotask(syncBoard);}}
   function watch(){
@@ -52,6 +60,10 @@ globalThis.JbpCompactPanel ??= (() => {
       [data-jbp-panel-toggle]:focus-visible{outline:2px solid #0052cc;outline-offset:2px}
       [data-jbp-panel-body]{position:fixed;inset:auto;margin:0;padding:10px;box-sizing:border-box;width:min(760px,calc(100vw - 24px));min-width:0;max-width:calc(100vw - 24px);height:auto;min-height:0;max-height:calc(100vh - 24px);overflow:auto;border:1px solid var(--ui-line,#b3bac5);border-radius:6px;background:var(--ui-surface,#fff);color:var(--ui-text,#172b4d);box-shadow:0 8px 30px #091e4244;overscroll-behavior:contain}
       [data-jbp-panel-body]:not(:popover-open){display:none!important}
+      @keyframes jbp-panel-enter{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+      [data-jbp-panel-body]:popover-open{animation:jbp-panel-enter 140ms ease-out}
+      @media(prefers-reduced-motion:reduce){[data-jbp-panel-body]:popover-open{animation:none}}
+
       [data-jbp-panel-body]>.bar{margin:0;flex-wrap:wrap}
       [data-jbp-panel-close]{position:sticky;top:0;display:block;margin:0 0 6px auto;padding:4px 8px;border:1px solid var(--ui-line,#b3bac5);border-radius:4px;background:var(--ui-surface,#fff);color:var(--ui-text,#172b4d);font:12px system-ui;cursor:pointer;z-index:1}
     `;
@@ -61,7 +73,7 @@ globalThis.JbpCompactPanel ??= (() => {
     collect();root.append(style,body,toggle);
     const close=()=>{if(body.matches(':popover-open'))body.hidePopover();((options.board||options.hub)&&hub?hub.toggle:toggle).focus({preventScroll:true});};
     if(options.board||options.hub){const button=document.createElement('button');button.type='button';button.dataset.jbpPanelClose='';button.textContent='Закрыть панель';button.addEventListener('click',close);body.prepend(button);}
-    body.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.composedPath().some(n=>n.matches?.('dialog[open]'))){e.preventDefault();e.stopPropagation();close();}},true);
+    body.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.composedPath().some(n=>n.matches?.('dialog[open]')||n.hasAttribute?.('data-jbp-hub-search')&&n.value)){e.preventDefault();e.stopPropagation();close();}},true);
     // Existing renderers may append a replacement bar to the ShadowRoot.
     new MutationObserver(collect).observe(root,{childList:true});
     function position(){if(!body.matches(':popover-open'))return;const r=((options.board||options.hub)&&hub?hub.toggle:toggle).getBoundingClientRect(),box=body.getBoundingClientRect();body.style.left=Math.max(12,Math.min(r.left,innerWidth-box.width-12))+'px';body.style.top=Math.max(12,Math.min(r.bottom+6,innerHeight-box.height-12))+'px';}

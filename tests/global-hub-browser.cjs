@@ -13,6 +13,10 @@ const {chromium}=require('playwright'),path=require('node:path'),assert=require(
  const b=await hub.boundingBox();assert.ok(b.width<=40&&b.height<=36&&b.y<56,'Compact icon belongs to the header');
  const baseline=requests.length,baselineCalls=calls.length;
  await hub.click();for(const name of labels)await page.getByRole('button',{name,exact:true}).waitFor();
+ const toolSearch=page.getByRole('searchbox',{name:'Найти инструмент JBP'});await page.waitForFunction(()=>{const root=document.querySelector('[data-jbp-panel-hub]').shadowRoot;return root.activeElement===root.querySelector('[data-jbp-hub-search]');});assert.equal(await toolSearch.evaluate(el=>el.getRootNode().activeElement===el),true,'Opening JBP focuses local tool search');
+ await toolSearch.fill('ШАБЛОНЫ');assert.equal(await page.getByRole('button',{name:'Локальные черновики и шаблоны',exact:true}).isVisible(),true);assert.equal(await page.getByRole('button',{name:'Быстрый переход',exact:true}).isVisible(),false);
+ await toolSearch.fill('несуществующий-инструмент');await page.getByText('Ничего не найдено. Попробуйте «доска», «очередь» или «шаблоны».',{exact:true}).waitFor();await toolSearch.press('Escape');assert.equal(await toolSearch.inputValue(),'');assert.equal(await toolSearch.isVisible(),true,'First Escape clears the search without closing JBP');for(const name of labels)assert.equal(await page.getByRole('button',{name,exact:true}).isVisible(),true);
+ await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.locator('[data-jbp-panel-hub] [popover]').evaluate(el=>getComputedStyle(el).animationName),'none');await page.emulateMedia({reducedMotion:'no-preference'});
  assert.equal(await page.locator('[data-jbp-panel-hub]').count(),1);
  for(const selector of ['[data-jbp-composer]','[data-jbp-attention-bar]','[data-jbp-quick-navigation]'])assert.equal(await page.locator(selector).evaluate(n=>getComputedStyle(n).position),'static');
  await page.evaluate(()=>document.querySelector('main').append(document.createElement('p')));await page.waitForTimeout(100);assert.equal(await page.getByRole('button',{name:'Личная очередь',exact:true}).isVisible(),true,'Unrelated Jira updates must not close menu');
@@ -21,7 +25,7 @@ const {chromium}=require('playwright'),path=require('node:path'),assert=require(
  const rect=await page.locator('[data-jbp-panel-hub] [popover]').boundingBox();assert.ok(rect.x>=0&&rect.x+rect.width<=375&&rect.y+rect.height<=667);
  await page.screenshot({path:path.join(__dirname,'../test-output/global-hub-mobile.png')});
  assert.equal(requests.length,baseline);assert.equal(calls.length,baselineCalls,'Opening menu does not fetch or change settings');
- await page.getByRole('button',{name:'Быстрый переход',exact:true}).click();await page.getByRole('dialog',{name:'Быстрый переход',exact:true}).waitFor();await page.getByRole('button',{name:'Закрыть',exact:true}).click();
+ await toolSearch.fill('Быстрый переход');await toolSearch.press('Enter');await page.getByRole('dialog',{name:'Быстрый переход',exact:true}).waitFor();await page.getByRole('button',{name:'Закрыть',exact:true}).click();
  await page.evaluate(()=>{const old=document.querySelector('.aui-header-primary');const next=document.createElement('div');next.className=old.className;next.innerHTML='<ul class="aui-nav"><li>Jira</li></ul>';old.replaceWith(next);});
  await hub.waitFor();await hub.click();for(const name of labels)assert.equal(await page.getByRole('button',{name,exact:true}).count(),1,'Header replacement preserves each action exactly once');
  assert.deepEqual(errors,[]);console.log('Global JBP hub: one header icon, all floating actions hidden, keyboard, narrow viewport, header replacement, no requests or settings writes.');
