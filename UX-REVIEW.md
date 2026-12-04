@@ -4,6 +4,8 @@ Scope: improve the remaining JBP screens for fewer steps, clearer actions and co
 
 ## Completed focused improvements
 
+- Diagnostics: saved reports open directly to conclusions with heading focus; keyboard section navigation and control/panel associations. Existing passive/probe/export lifecycle retested offline.
+
 - Type comparison: unapplied-parameter status, local cancellation/focus return, unchanged results until explicit apply; tested with local fixture.
 
 - JQL reports: local row search, result counts, empty state, keyboard reset and independent per-report queries retained across rerenders.

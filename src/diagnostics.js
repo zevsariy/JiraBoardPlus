@@ -51,7 +51,20 @@
   function selectedReport(){const s=saved.find(v=>v.id===$('diag-saved').value);if(!s)throw Error('Выберите сохранённый отчёт.');return s;}
   async function mutateSaved(fn){await navigator.locks.request(STORE,async()=>{const data=(await chrome.storage.local.get(STORE))[STORE],list=Array.isArray(data)?data:[];await chrome.storage.local.set({[STORE]:fn(list)});});await refreshSaved();}
   function download(extension,body,type){const url=URL.createObjectURL(new Blob([body],{type})),a=document.createElement('a');a.href=url;a.download='jira-diagnostics-'+new Date().toISOString().replace(/[:.]/g,'-')+'.'+extension;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-  for(const button of document.querySelectorAll('[data-panel]'))button.onclick=()=>{for(const b of document.querySelectorAll('[data-panel]')){const active=b===button;b.setAttribute('aria-pressed',String(active));$('diag-panel-'+b.dataset.panel).hidden=!active;}};
+  const panelButtons=[...document.querySelectorAll('#diag-nav [data-panel]')];
+  function showPanel(name,focusHeading=false){
+    for(const button of panelButtons){const active=button.dataset.panel===name;button.setAttribute('aria-pressed',String(active));$('diag-panel-'+button.dataset.panel).hidden=!active;}
+    if(focusHeading){const heading=$('diag-panel-'+name).querySelector('h2');heading.tabIndex=-1;heading.focus();}
+  }
+  panelButtons.forEach((button,index)=>{
+    button.setAttribute('aria-controls','diag-panel-'+button.dataset.panel);
+    button.onclick=()=>showPanel(button.dataset.panel);
+    button.addEventListener('keydown',event=>{
+      if(event.altKey||event.ctrlKey||event.metaKey||event.isComposing)return;
+      const next=event.key==='ArrowRight'?(index+1)%panelButtons.length:event.key==='ArrowLeft'?(index+panelButtons.length-1)%panelButtons.length:event.key==='Home'?0:event.key==='End'?panelButtons.length-1:null;
+      if(next===null)return;event.preventDefault();panelButtons[next].focus();showPanel(panelButtons[next].dataset.panel);
+    });
+  });
   $('diag-tab').onchange=()=>{generation++;capture=null;probes=[];archived=false;render();};
   action('diag-refresh',refresh);action('diag-focus',()=>send('focus'));
   action('diag-start',async()=>{if(changing)return;changing=true;generation++;controls();try{capture=await send('start',{seconds:Number($('diag-seconds').value),buffered:$('diag-buffered').checked});archived=false;probes=[];render();status('Запись начата. Перейдите в Jira и воспроизведите проблему.');clearTimeout(pollTimer);pollTimer=setTimeout(read,2000);}finally{changing=false;controls();}});
@@ -65,7 +78,7 @@
   });
   action('diag-cancel-probe',async()=>{cancelled=true;await send('cancelProbe');});
   action('diag-save',async()=>{requireData();const entry={id:crypto.randomUUID(),baseUrl:overview.baseUrl,report:currentReport(false)};await mutateSaved(list=>[...list.filter(s=>s.baseUrl!==overview.baseUrl),...list.filter(s=>s.baseUrl===overview.baseUrl).slice(-4),entry]);status('Снимок сохранён локально без адреса Jira и request/node ID в отчёте.');});
-  action('diag-open',()=>{const r=selectedReport().report;archiveData=r;capture=D.cleanCapture(r.capture);if(capture)capture.running=false;probes=structuredClone(r.probes);overview.budget=r.budget;archived=true;render();status('Открыт локальный отчёт. Запросов к Jira не было. Для новых измерений начните новую запись.');});
+  action('diag-open',()=>{const r=selectedReport().report;archiveData=r;capture=D.cleanCapture(r.capture);if(capture)capture.running=false;probes=structuredClone(r.probes);overview.budget=r.budget;archived=true;render();showPanel('summary',true);status('Открыт локальный отчёт. Запросов к Jira не было. Для новых измерений начните новую запись.');});
   action('diag-delete',async()=>{const id=selectedReport().id;await mutateSaved(list=>list.filter(s=>s.id!==id));status('Локальный снимок удалён.');});
   action('diag-compare',()=>{requireData();const selected=selectedReport().report,old=D.summarize(selected.capture,selected.probes),now=D.summarize(capture,probes);table('diag-comparison',['Показатель','Сохранённый','Текущий','Разница'],[['TTFB P95, мс',old.ttfb.p95,now.ttfb.p95],['HTTP-пробы P50, мс',old.http.p50,now.http.p50],['Long task max, мс',old.stalls.max,now.stalls.max],['Задержка таймера P95, мс',old.lag.p95,now.lag.p95],['Ресурсы',old.resourceCount,now.resourceCount]].map(([name,a,b])=>[name,number(a),number(b),a==null||b==null?'—':number(b-a)]));$('diag-comparison').append(text('Сравнивайте одинаковые сценарии и длительность. Размер выборки и состав запросов могут различаться; разница не доказывает причину.','p'));});
   action('diag-export-json',()=>{requireData();download('json',JSON.stringify(currentReport($('diag-identifiers').checked),null,2),'application/json');});
