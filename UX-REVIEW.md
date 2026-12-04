@@ -7,13 +7,14 @@ Scope: improve the remaining JBP screens for fewer steps, clearer actions and co
 - Shared JBP launcher: local tool search, keyboard activation, explanatory labels, reduced motion.
 - Personal queue: bulk visible selection, hidden-selection count, empty/filter states, shorter actions.
 - Personal workspace archive: selection summary, cancel/reset, invalidation on file change.
+- Settings center: search reset, keyboard result navigation, explicit result cap, draft preservation.
 - AI result library: filter reset, selected result, focus to answer/back to list, empty states.
 
 Evidence and commands are recorded in UI-AUDIT-2026-12-04.md. These focused passes do not mark the overall UX goal complete.
 
 ## Remaining review
 
-- Settings center, popup and onboarding: discovery, search, unsaved changes, primary actions.
+- Popup/onboarding: baseline UI and onboarding flows passed; final visual/action hierarchy review remains. Settings-center search pass completed; final integrated review remains.
 - Composer/template library and builder: editing flow, preview, errors and long dialogs.
 - Issue assistant: safe local preview and clear action separation, without sending or publishing.
 - Reports/metrics/type comparison: setup versus results, manual refresh, filters, empty/errors/export.
