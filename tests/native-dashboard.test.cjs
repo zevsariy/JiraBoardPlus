@@ -49,3 +49,12 @@ test('personal heights are bounded, opt-in for legacy layouts, and survive moves
  for(const height of [0,119,3001,150.5,'400',Infinity,NaN])assert.throws(()=>C.profile({...p,items:[{...item,height}]}),/Высота/);
  for(const height of [120,3000])assert.equal(C.profile({...p,items:[{...item,height}]}).items[0].height,height);
 });
+
+test('dashboard home navigation validates the current document before local access',async()=>{
+ const base='https://jira.example/jira',sender={id:'extension',frameId:0,tab:{id:1},url:base+'/secure/MyJiraHome.jspa'};let live={url:base+'/secure/Dashboard.jspa',account:'alice',dashboard:'7'},reads=0;
+ globalThis.chrome={runtime:{id:'extension'},scripting:{executeScript:async()=>[{result:live}]},storage:{local:{get:async()=>{reads++;return {};}}}};
+ const call=()=>JbpNativeDashboardStore.handle({op:'get',account:'alice',dashboard:'7'},sender,base,fn=>fn({}));
+ assert.equal((await call()).profile.revision,0);assert.equal(reads,1);
+ for(const url of [base+'/browse/TEST-1','https://evil.example/jira/secure/Dashboard.jspa',base+'/secure/MyJiraHome.jspa']){live={...live,url};await assert.rejects(call());}
+ live={url:base+'/secure/Dashboard.jspa',account:'bob',dashboard:'7'};await assert.rejects(call());assert.equal(reads,1);
+});
