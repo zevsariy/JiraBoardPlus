@@ -48,7 +48,7 @@
   changedAck.onchange=()=>{ackStamp=changedAck.checked?stamp():null;};
   const acknowledged=()=>changedAck.checked&&ackStamp===stamp();
   function compare(){const original=record?.payload?.issue?.description;if(!record){beforeText.textContent=afterText.textContent=diffText.textContent='';return;}beforeText.textContent='Исходное описание:\n'+(original??'Контекст не включён в архив.');if((record.payload?.task||record.task)!=='rewrite'){afterText.textContent='Этот ответ является проверкой, а не готовым описанием.';diffText.textContent='';return;}const proposed=answer.value.trim()?C.comment(answer.value):'';afterText.textContent='Предложение (с обязательной пометкой об ИИ):\n'+proposed;const delta=C.diff(original||'',proposed);diffText.textContent=delta.rows.map(r=>({same:'  ',remove:'− ',add:'+ '}[r.kind])+r.text).join('\n')+(delta.limited?'\nПоказаны первые 2000 строк различий. Полные тексты приведены выше.':'');}
-  const compareButton=button(box,'Сравнить с описанием страницы',()=>{changedAck.checked=false;compare();freshness.textContent=currentFreshness().text;comparison.open=true;});
+  const compareButton=button(box,'Сравнить с описанием страницы',()=>{changedAck.checked=false;compare();freshness.textContent=currentFreshness().text;comparison.open=true;const heading=comparison.querySelector('summary');heading.style.scrollMarginTop='110px';heading.focus({preventScroll:true});heading.scrollIntoView({block:'start'});});
   answer.addEventListener('input',()=>{changedAck.checked=false;compare();});
   const transfer=button(box,'Перенести предложение в открытый редактор',()=>act(async()=>{
    if(!record||unsaved||(record.payload?.task||record.task)!=='rewrite')throw Error('Выберите сохранённое предложение описания.');

@@ -24,8 +24,8 @@ Evidence and commands are recorded in UI-AUDIT-2026-12-04.md. These focused pass
 ## Remaining review
 
 - Popup/onboarding: baseline UI and onboarding flows passed; final visual/action hierarchy review remains. Settings-center search pass completed; final integrated review remains.
-- Composer/template library and builder: long-dialog pass completed; final end-to-end editing and preview review remains.
-- Issue assistant: shared theme and sticky-close pass completed; final local-preview/action-clarity review remains, without sending or publishing.
+- Composer/template library and builder focused review completed: presets, variables/conditions, local preview, failures, draft recovery and application. Include in final full suite.
+- Issue assistant focused review completed: local comparison/focus, saved edits, transfer, mandatory AI marker, identity and failure guards, with mock AI/publication only. Live send/publish deliberately excluded.
 - Reports/metrics/type comparison: setup versus results, manual refresh, filters, empty/errors/export.
 - Control/tools/diagnostics/roadmap focused review completed: workflow, visual hierarchy, manual load/local results, archive/import, navigation and large-plan handling. Include in final full-suite verification.
 - Board panels and native dashboard editor: common navigation, local preview/save/cancel and keyboard.
