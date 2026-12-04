@@ -9,7 +9,15 @@
  const button=(parent,text,fn)=>{const b=node('button',text,parent);b.type='button';b.onclick=fn;return b;};
  async function rpc(op,extra={}){if(!current())throw Error('Задача или пользователь изменились. Перезагрузите страницу.');const r=await chrome.runtime.sendMessage({type:'issueAssistant',op,account:owner,key,...extra});if(!current())throw Error('Задача или пользователь изменились. Перезагрузите страницу.');if(!r?.ok)throw Error(r?.error||'Служба недоступна.');return r.data;}
  async function message(type,extra={}){const r=await chrome.runtime.sendMessage({type,...extra});if(!r?.ok)throw Error(r?.error||'Служба недоступна.');return r.data;}
- function snapshot(){if(!current())throw Error('Дождитесь загрузки задачи.');return C.snapshot({key,project:key.replace(/-\d+$/,''),issueType:document.querySelector('#type-val')?.textContent.trim()||'',summary:document.querySelector('#summary-val')?.textContent.trim()||'',description:document.querySelector('#description-val')?.innerText||'',source:'page'});}
+ function pageDescription(){
+  const field=document.querySelector('#description-val'),content=field?.querySelector('.user-content-block')||field;
+  if(!content)return '';
+  // Jira renders its empty-field hint as the only italic child, outside real paragraphs.
+  const hint=content.children.length===1?content.firstElementChild:null;
+  if(hint?.tagName==='EM'&&hint.textContent.trim()==='Click to add description'&&content.textContent.trim()===hint.textContent.trim())return '';
+  return content.innerText;
+ }
+ function snapshot(){if(!current())throw Error('Дождитесь загрузки задачи.');return C.snapshot({key,project:key.replace(/-\d+$/,''),issueType:document.querySelector('#type-val')?.textContent.trim()||'',summary:document.querySelector('#summary-val')?.textContent.trim()||'',description:pageDescription(),source:'page'});}
  let opened=false;
  async function open(mode){if(opened)return;opened=true;const opener=document.activeElement;
   const host=node('div',undefined,document.body);host.dataset.jbpIssueAssistantDialog='';const root=host.attachShadow({mode:'open'});
