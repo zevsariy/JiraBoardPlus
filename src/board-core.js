@@ -1,4 +1,4 @@
-globalThis.JbpBoard = (() => {
+globalThis.JbpBoard ??= (() => {
   const jiraStyles = [
     ['standard','Стандартный',null],
     ['ocean','Океан','#edf4fb','#ffffff','#deebf7','#16324f','#405d78','#0863b9','#ffffff','6px'],

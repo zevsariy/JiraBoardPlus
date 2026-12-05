@@ -1,5 +1,5 @@
 /* Shared, pure working-time engine. No storage, network or automatic activation. */
-globalThis.JbpWorkCalendar=(()=>{
+globalThis.JbpWorkCalendar??=(()=>{
  const H=3600000,DAY=24*H,clockCache=new Map(),validZones=new Set();
  let platformZones;
  const date=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00Z'))&&new Date(s+'T00:00Z').toISOString().slice(0,10)===s;
