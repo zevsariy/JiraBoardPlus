@@ -2,7 +2,7 @@
   if(location.protocol!=='https:')return;
   // Do not start observers, timers or messaging on Plans and unrelated Jira pages.
   if (!location.pathname.endsWith('/secure/RapidBoard.jspa')) return;
-  const responseTimes=new WeakMap(),calendarRows=new WeakMap();
+  const responseTimes=new WeakMap(),calendarRows=new WeakMap(),replacedHosts=new WeakSet();
   const B=JbpBoard,keyPattern=/^[A-Z][A-Z0-9_]*-\d+$/;
   const context=document.querySelector('meta[name="ajs-context-path"]')?.content||'';
   if(context&&!/^\/[\w/-]*$/.test(context))return;
@@ -34,7 +34,14 @@
   function cardPool(){return planning()?document.querySelector('#ghx-plan, #ghx-backlog'):document.querySelector('#ghx-pool');}
   function cards(pool){return [...pool.querySelectorAll('.ghx-issue[data-issue-key], .ghx-issue-compact[data-issue-key]')].filter(el=>keyPattern.test(el.dataset.issueKey)&&(el.getClientRects().length||el.hasAttribute('data-jbp-view-hidden')||el.hasAttribute('data-jbp-compact-hidden')));}
   function clearCardStyle(el){el.removeAttribute('data-jbp-risk');el.style.removeProperty('--jbp-risk');el.removeAttribute('data-jbp-added');el.removeAttribute('data-jbp-filled');for(const key of ['--jbp-added','--jbp-width','--jbp-fill'])el.style.removeProperty(key);}
-  function clean(){riskCache=null;hideTooltip();document.querySelectorAll('[data-jbp-card],[data-jbp-board]').forEach(el=>el.remove());document.querySelectorAll('[data-jbp-added],[data-jbp-filled],[data-jbp-risk]').forEach(clearCardStyle);bar=null;}
+  let drawJob,drawChannel,drawCallback;
+  // Posted tasks yield to input/paint without nested timeout clamping. Keep only the latest continuation.
+  function queueDraw(callback){
+    if(!drawChannel){drawChannel=new MessageChannel();drawChannel.port1.onmessage=()=>{const next=drawCallback;drawCallback=null;next?.();};}
+    drawCallback=callback;drawChannel.port2.postMessage(null);
+  }
+  function cancelDraw(){drawCallback=null;drawJob=null;}
+  function clean(){cancelDraw();riskCache=null;hideTooltip();document.querySelectorAll('[data-jbp-card],[data-jbp-board]').forEach(el=>el.remove());document.querySelectorAll('[data-jbp-added],[data-jbp-filled],[data-jbp-risk]').forEach(clearCardStyle);bar=null;}
   const css=document.createElement('style');css.textContent='[data-jbp-risk]{box-shadow:inset 5px 0 var(--jbp-risk)!important}[data-jbp-added]{outline:var(--jbp-width) solid var(--jbp-added)!important;outline-offset:calc(-1 * var(--jbp-width))}[data-jbp-filled]{background-color:var(--jbp-fill)!important}[data-jbp-card]{display:block;clear:both;padding:4px 7px;pointer-events:auto!important;position:relative;z-index:2}[data-jbp-board]{display:block;clear:both;margin:6px 10px}';document.head.append(css);
   // The origin-wide lock also covers other Jira tabs. No issue data is stored in page storage.
   let retryAt=0,failures=0,lastLocation=location.href;
@@ -110,10 +117,12 @@
     return riskCache.risks;
   }
   function draw(pool,visible=cards(pool)){
+    if(drawJob&&drawJob.pool===pool&&drawJob.href===location.href&&drawJob.prefs===prefs&&drawJob.rows===rows&&drawJob.additions===additions&&drawJob.account===boardAccount&&drawJob.rules===controlRules&&drawJob.cards.length===visible.length&&visible.every((card,i)=>card===drawJob.cards[i]&&card.dataset.issueKey===drawJob.keys[i])){drawJob.again=true;return;}
+    cancelDraw();
     globalThis.JbpBoardWorkspace?.update(current,rows,boardConfiguration);
     if(tooltip&&!tooltipAnchor?.isConnected)hideTooltip();
     let attention=0,added=0,calendarSignature;const risks=risksForCards();
-    for(const card of visible){
+    const renderCard=card=>{
       const key=card.dataset.issueKey,tags=[];let data=rows.get(key);
       if(data&&prefs.age&&(prefs.workCalendarEnabled||prefs.source==='jira')){
         const signature=calendarSignature??=JSON.stringify([JbpWorkCalendar.fromPrefs(prefs),prefs.timeMode]),cached=calendarRows.get(data);
@@ -141,8 +150,8 @@
       }
       const old=card.querySelector('[data-jbp-card]');
       const signature=JSON.stringify([tags,prefs.cardFieldsStyle,prefs.cardFieldsEmpty,prefs.agePopup,prefs.timeUnit,prefs.timeMode,prefs.source]);
-      if(old?.shadowRoot&&old.dataset.signature===signature)continue;
-      if(old&&tooltipAnchor&&old.shadowRoot?.contains(tooltipAnchor))hideTooltip();old?.remove();if(!tags.length)continue;
+      if(old?.shadowRoot&&old.dataset.signature===signature)return;
+      if(old&&tooltipAnchor&&old.shadowRoot?.contains(tooltipAnchor))hideTooltip();if(old){replacedHosts.add(old);old.remove();}if(!tags.length)return;
       const host=document.createElement('div');host.dataset.jbpCard='';host.dataset.signature=signature;
       const root=host.attachShadow({mode:'open'});root.innerHTML='<style>:host{font:11px "Segoe UI",sans-serif;pointer-events:auto!important}.tags{display:flex;flex-wrap:wrap;gap:3px;pointer-events:auto}button{font:inherit;border:0;padding:2px 5px;background:#fff0ce;color:#694600;border-radius:3px;line-height:1.4;pointer-events:auto!important;cursor:help;display:inline-flex;align-items:center;gap:4px}.dueSoon{background:#fff0ce;color:#694600;font-weight:600}.age{background:#edf0ff;color:#333e8a}.scope{background:#eee8ff;color:#422d73}.overdue,.blocked{background:#ffebe6;color:#a02018}.build,.unblocked{background:#dcf5e7;color:#155c37}.error,.unknown{background:#fff0ce;color:#694600}.custom{background:#f1f4f9;color:#344563;max-width:100%;min-width:0;overflow:hidden;text-align:left}.custom .name{font-weight:600;flex-shrink:0;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.custom .value{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.custom.row{flex-basis:100%;justify-content:space-between;padding:4px 6px;border-left:2px solid #b8c6d9}.custom.row .value{text-align:right}:host-context(#ghx-pool[data-jbp-compact]) .custom{display:none!important}:host-context(#ghx-pool[data-jbp-compact]) .tags{gap:2px}.custom.unknown{background:#fff0ce;color:#694600}</style><div class="tags"></div>';globalThis.JbpUI?.mount(root,true);
       for(const tag of tags){
@@ -157,7 +166,8 @@
         root.querySelector('.tags').append(button);
       }
       card.append(host);
-    }
+    };
+    const finish=()=>{
     if(!prefs.summary){bar?.remove();bar=null;return;}
     if(!bar?.isConnected){bar=document.createElement('div');bar.dataset.jbpBoard='';const root=bar.attachShadow({mode:'open'});root.innerHTML='<style>:host{font:12px "Segoe UI",sans-serif;color:#344269}.bar{display:flex;align-items:center;gap:10px;padding:7px 10px;background:#f0f2ff;border:1px solid #dfe3f4;border-radius:4px}button{font:inherit;padding:3px 8px;border:1px solid #bec5df;background:white;color:#303bea;cursor:pointer}p{margin:4px 0;color:#a32720;white-space:pre-wrap}</style><div class="bar"><span id="text" role="status"></span><button>Обновить</button></div><p id="error" role="status"></p>';globalThis.JbpUI?.mount(root,true);root.querySelector('button').title='Обновить данные дополнений карточек сейчас. Расписание задаётся в настройках обновления доски.';root.querySelector('button').onclick=()=>{forceNext=true;refresh();};globalThis.JbpCompactPanel?.mount(root,'Данные карточек',{board:true});pool.before(bar);}
     // Other JBP panels may sit between this host and the pool. Moving a connected
@@ -166,6 +176,22 @@
     const text=`Board Plus · карточек: ${visible.length}${prefs.daily?` · требуют внимания: ${attention}`:''}${prefs.scope?` · после старта: ${added}`:''} · ${running?'обновление…':fetchedAt?`обновлено ${new Date(fetchedAt).toLocaleTimeString()}`:'ожидание'}`;
     if(bar.shadowRoot.getElementById('text').textContent!==text)bar.shadowRoot.getElementById('text').textContent=text;
     const errorText=errors.join('\n');if(bar.shadowRoot.getElementById('error').textContent!==errorText)bar.shadowRoot.getElementById('error').textContent=errorText;
+    };
+    if(visible.length<=20){for(const card of visible)renderCard(card);finish();return;}
+    const job={pool,href:location.href,prefs,rows,additions,account:boardAccount,rules:controlRules,cards:visible,keys:visible.map(card=>card.dataset.issueKey)};drawJob=job;
+    let index=0;
+    const step=()=>{
+      if(drawJob!==job)return;
+      if(document.hidden||!pool.isConnected||location.href!==job.href||prefs!==job.prefs||rows!==job.rows||controlRules!==job.rules||boardAccount!==job.account||!prefs.visuals){cancelDraw();return;}
+      const start=performance.now();let count=0;
+      while(index<visible.length&&count<20&&(count===0||performance.now()-start<4)){
+        const card=visible[index++];count++;
+        if(card.isConnected&&pool.contains(card))renderCard(card);
+      }
+      if(index<visible.length)queueDraw(step);
+      else{drawJob=null;finish();if(job.again)draw(pool);}
+    };
+    queueDraw(step);
   }
   async function refresh(){
     lastLocation=location.href;
@@ -234,8 +260,8 @@
       if(r.target.closest?.(ownedSelector))return false;
       if(r.type==='attributes')return r.target.closest?.(poolSelector)||containsPool(r.target);
       const changed=[...r.addedNodes,...r.removedNodes].filter(n=>n.nodeType===1);
-      // A removed card host must be restored, but our own insertions need no redraw.
-      if(r.target.closest?.(poolSelector))return changed.some(n=>!n.matches(ownedSelector))||[...r.removedNodes].some(n=>n.matches?.('[data-jbp-card]'));
+      // Restore externally removed hosts; our own replacements must not restart a sliced draw.
+      if(r.target.closest?.(poolSelector))return changed.some(n=>!n.matches(ownedSelector))||[...r.removedNodes].some(n=>n.matches?.('[data-jbp-card]')&&!replacedHosts.has(n));
       return changed.some(containsPool);
     });
     if(!relevant||timer)return;

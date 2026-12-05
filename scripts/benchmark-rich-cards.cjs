@@ -17,27 +17,49 @@ process.chdir(path.resolve(__dirname,'..'));
     document.querySelector('#ghx-pool').innerHTML=Array.from({length:n},(_,i)=>`<div class="ghx-issue" data-issue-key="D-${i+1}">Task ${i+1}</div>`).join('');
    },count);
    for(const name of ['work-calendar-core','board-core','control-core'])await page.addScriptTag({path:`src/${name}.js`});
-   let source=fs.readFileSync('src/active-board.js','utf8');
+   let source=fs.readFileSync('src/active-board.js','utf8').replace(/\r\n/g,'\n');
    const marker='  new MutationObserver';assert.ok(source.includes(marker));
-   source=source.replace(marker,`globalThis.richProbe=()=>{
+   source=source.replace('const step=()=>{', 'const step=()=>{globalThis.richSlices??=[];const sliceStart=performance.now();try{');
+   // Record actual callback CPU, excluding timer waits and browser idle periods.
+   if(source.includes('const sliceStart=performance.now()'))source=source.replace('    };\n    queueDraw(step);', '    }finally{richSlices.push(performance.now()-sliceStart);}};\n    queueDraw(step);');
+   source=source.replace(marker,`globalThis.richProbe=async()=>{
     prefs=B.validate({visuals:true,daily:true,age:true,source:'jira',scope:false,summary:false,nativeRefreshMode:'manual',nativeRefreshPauseHidden:false});
     current='1';const at=Date.now(),config=fetchKey(prefs);
     rows=new Map(Array.from(document.querySelectorAll('.ghx-issue'),card=>{const key=card.dataset.issueKey;return [key,{at,config,controlIssue:{key,fields:{created:'2026-01-01T00:00:00Z',updated:'2026-01-01T00:00:00Z',duedate:'2020-01-01',status:{id:'1',name:'Doing'},issuetype:{name:'Task'},assignee:null,issuelinks:[]},changelog:{startAt:0,total:20,histories:Array.from({length:20},(_,j)=>({created:new Date(Date.UTC(2026,0,j+2)).toISOString(),items:[{field:'status',from:j%2?'2':'1',to:j%2?'1':'2',fromString:j%2?'Test':'Doing',toString:j%2?'Doing':'Test'}]}))}}}];}));
     const pool=cardPool(),original=JbpWorkCalendar.fromPrefs;let calls=0;
     JbpWorkCalendar.fromPrefs=(...args)=>{calls++;return original(...args);};
-    const run=()=>{calls=0;const start=performance.now();draw(pool);return {ms:performance.now()-start,calendarValidations:calls};};
-    const cold=run(),warm=Array.from({length:5},run);JbpWorkCalendar.fromPrefs=original;
+    const settle=async()=>{const deadline=performance.now()+10000;while(typeof drawJob!=='undefined'&&drawJob){if(performance.now()>deadline)throw Error('Rendering did not settle');await new Promise(r=>setTimeout(r,0));}};
+    const run=async()=>{calls=0;globalThis.richSlices=[];let firstYield;const pending=new Promise(resolve=>setTimeout(()=>{firstYield=pool.querySelectorAll('[data-jbp-card]').length;resolve();},0));const start=performance.now();draw(pool);await pending;await settle();return {ms:performance.now()-start,calendarValidations:calls,firstYield,maxSliceMs:Math.max(0,...richSlices)};};
+    const cold=await run(),warm=[];for(let i=0;i<5;i++)warm.push(await run());JbpWorkCalendar.fromPrefs=original;
     const first=pool.querySelector('[data-jbp-card]'),previous=first.shadowRoot.querySelector('.age').textContent;
-    prefs={...prefs,timeMode:'total'};draw(pool);
+    prefs={...prefs,timeMode:'total'};draw(pool);await settle();
     const entry=rows.get('D-1'),expected=B.formatHours(B.jiraTimes(entry.controlIssue,'total',entry.at,prefs).find(v=>v.current).hours,prefs.timeUnit);
     const actual=pool.querySelector('[data-jbp-card]').shadowRoot.querySelector('.age').textContent;
     if(actual!==expected||actual===previous)throw Error('Time mode change reused stale duration');
-    prefs={...prefs,timeMode:'last'};draw(pool);
+    prefs={...prefs,timeMode:'last'};draw(pool);await settle();
     if(pool.querySelector('[data-jbp-card]').shadowRoot.querySelector('.age').textContent!==previous)throw Error('Last visit duration was not restored');
+    if(globalThis.checkCancellation){
+     let visits=new Set();const originalDaily=B.daily;
+     B.daily=(issue,...args)=>{visits.add(issue.key);return originalDaily(issue,...args);};
+     const repeating=setInterval(()=>draw(pool),2);draw(pool);
+     const busyDeadline=performance.now()+3000;while(visits.size<rows.size&&performance.now()<busyDeadline)await new Promise(resolve=>setTimeout(resolve,10));const visitedWhileBusy=visits.size;clearInterval(repeating);await settle();B.daily=originalDaily;
+     if(visitedWhileBusy!==rows.size)throw Error('Repeated redraw requests starved later cards');
+     let hidden=false;Object.defineProperty(document,'hidden',{configurable:true,get:()=>hidden});
+     const saved=prefs,href=location.href,parent=pool.parentNode,daily=B.daily;
+     for(const kind of ['hidden','prefs','route','pool']){
+      let reads=0;
+      B.daily=(...args)=>{if(++reads===1)setTimeout(()=>{if(kind==='hidden')hidden=true;if(kind==='prefs')prefs={...prefs,visuals:false};if(kind==='route')history.pushState({},'','?rapidView=99');if(kind==='pool')pool.remove();},0);return daily(...args);};
+      draw(pool);await settle();B.daily=daily;
+      if(reads===0||reads>=rows.size)throw Error('Pending render was not cancelled: '+kind+' '+reads);
+      hidden=false;prefs=saved;history.replaceState({},'',href);if(!pool.isConnected)parent.append(pool);
+      draw(pool);await settle();
+     }
+    }
     return {cold,warm,tags:pool.querySelectorAll('[data-jbp-card]').length,text:pool.querySelector('[data-jbp-card]').shadowRoot.textContent};
    };\n`+marker);
    await page.addScriptTag({content:source});
    if(process.env.JBP_PROFILE){await session.send('Profiler.enable');await session.send('Profiler.start');}
+   await page.evaluate(enabled=>globalThis.checkCancellation=enabled,!!process.env.JBP_RICH_REGRESSION);
    assert.deepEqual(errors,[]);const result=await page.evaluate(()=>richProbe());
    if(process.env.JBP_PROFILE){
     const {profile}=await session.send('Profiler.stop'),byId=new Map(profile.nodes.map(n=>[n.id,n.callFrame])),totals=new Map();
@@ -45,6 +67,7 @@ process.chdir(path.resolve(__dirname,'..'));
     console.log(JSON.stringify({count,profileSelfMs:[...totals].sort((a,b)=>b[1]-a[1]).slice(0,15).map(([name,us])=>({name,ms:us/1000}))}));
    }
    assert.equal(result.tags,count);assert.match(result.text,/ПРОСРОЧЕНА|Просрочена|Просрочено/i);assert.deepEqual(errors,[]);
+   if(process.env.JBP_RICH_REGRESSION)assert.ok(result.cold.firstYield<count,'Cold rendering must yield before every card is decorated');
    if(process.env.JBP_RICH_REGRESSION)assert.ok(result.warm.every(r=>r.calendarValidations<=count+1),'Shared calendar must be prepared once per draw');
    assert.doesNotMatch(result.text,/\u0412\u0440\u0435\u043c\u044f: \?/);delete result.text;console.log(JSON.stringify({count,cpuRate:Number(process.env.JBP_CPU_RATE||1),...result}));
    await page.close();
