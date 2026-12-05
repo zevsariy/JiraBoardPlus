@@ -6,7 +6,7 @@ importScripts('board-workspace-core.js', 'board-workspace-store.js');
 importScripts('native-dashboard-core.js', 'native-dashboard-store.js');
 importScripts('quick-navigation-core.js','quick-navigation-worker.js');
 importScripts('personal-archive-core.js', 'personal-archive-worker.js');
-importScripts('network-core.js', 'connection.js', 'reports-core.js', 'board-core.js', 'sprint-core.js', 'tools-core.js', 'tools-store.js', 'ai-core.js');
+importScripts('network-core.js', 'connection.js', 'onboarding-core.js', 'reports-core.js', 'board-core.js', 'sprint-core.js', 'tools-core.js', 'tools-store.js', 'ai-core.js');
 importScripts('network-worker.js', 'network-client.js');
 importScripts('diagnostics-core.js', 'diagnostics-probe.js', 'diagnostics-worker.js');
 importScripts('control-core.js', 'roadmap-core.js', 'analytics-core.js', 'restore-core.js', 'restore-worker.js');
@@ -361,8 +361,9 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       if(!/^(?:[A-Z][A-Z0-9_]*|[0-9]+)$/.test(project))throw new Error('Укажите ключ проекта или его числовой ID.');
       if(!await chrome.permissions.contains({origins:[new URL(baseUrl).origin+'/*']}))throw new Error('Доступ к адресу Jira не предоставлен.');
       const stored=(await chrome.storage.local.get('jbpBoardPrefs')).jbpBoardPrefs||{};
-      const allowed=['workStatusNames','doneStatusNames','doneCategory','visuals','team','daily','scope','age','backlog','build','sprintTools','source','timeUnit'];
+      const allowed=JbpOnboarding.keys;
       const patch=Object.fromEntries(allowed.filter(k=>Object.hasOwn(message.prefs||{},k)).map(k=>[k,message.prefs[k]]));
+      if(message.expectedPrefs){const current={...JbpBoard.defaults,...stored};for(const key of Object.keys(patch))if(!Object.hasOwn(message.expectedPrefs,key)||String(current[key])!==String(message.expectedPrefs[key]))throw Error('Одна из выбранных настроек изменена в другой вкладке. Перезагрузите мастер и проверьте черновик перед сохранением.');}
       const prefs=JbpBoard.validate({...stored,...patch});
       if(baseUrl!==JbpConnection.from(state).baseUrl){
         if((state.baseUrl||state.queries.length)&&!message.confirmReset)throw new Error('Подтвердите смену адреса Jira: результаты JQL будут очищены.');
