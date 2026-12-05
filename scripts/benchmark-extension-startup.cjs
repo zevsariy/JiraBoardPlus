@@ -61,19 +61,20 @@ process.chdir(path.resolve(__dirname,'..'));
     await page.waitForTimeout(200);const noise=await metrics();
     const paint=await page.evaluate(()=>({fcp:performance.getEntriesByName('first-contentful-paint')[0]?.startTime,dcl:performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd}));
     let navigationMemory;
-    if(process.env.JBP_MEMORY&&enabled&&kind==='board'&&cards===1000){
+    if(process.env.JBP_MEMORY&&enabled&&kind==='board'){
      navigationMemory=[];
      for(let iteration=0;iteration<=(Number(process.env.JBP_MEMORY_ROUNDS)||10);iteration++){
       if(iteration){const old=await page.locator('[data-jbp-workspace]').elementHandle();
-       await page.evaluate(({iteration,cards})=>{const pool=document.createElement('div');pool.id='ghx-pool';pool.innerHTML=Array.from({length:cards},(_,i)=>'<div class="ghx-issue" data-issue-key="M-'+(i+1)+'"><span class="ghx-summary">Task '+i+'</span></div>').join('');document.getElementById('ghx-pool').replaceWith(pool);history.pushState({},'','?rapidView='+(7+iteration)+'&view=work');dispatchEvent(new PopStateEvent('popstate'));},{iteration,cards});
-       await page.waitForFunction(node=>!node.isConnected,old);await old.dispose();
+       await page.evaluate(({iteration,cards,rich})=>{const pool=document.createElement('div');pool.id='ghx-pool';pool.innerHTML=Array.from({length:cards},(_,i)=>'<div class="ghx-issue" data-issue-key="'+(rich?'D':'M')+'-'+(i+1)+'"><span class="ghx-summary">Task '+i+'</span></div>').join('');document.getElementById('ghx-pool').replaceWith(pool);if(!rich){history.pushState({},'','?rapidView='+(7+iteration)+'&view=work');dispatchEvent(new PopStateEvent('popstate'));}},{iteration,cards,rich});
+       if(!rich)await page.waitForFunction(node=>!node.isConnected,old);await old.dispose();
        await page.waitForFunction(count=>document.querySelector('[data-jbp-workspace]')?.shadowRoot.querySelector('.count')?.textContent.includes('из '+count),cards);
+       if(rich)await page.waitForFunction(count=>document.querySelectorAll('[data-jbp-card]').length===count,cards);
        await page.waitForTimeout(100);
       }
       await session.send('HeapProfiler.collectGarbage');const current=await metrics();navigationMemory.push({iteration,nodes:current.Nodes,heapBytes:current.JSHeapUsedSize});
      }
     }
-    results.push({fixtureSeedMs:enabled&&rich?await page.evaluate(()=>Number(document.documentElement.dataset.jbpFixtureSeedMs)):0,startupProfile,navigationMemory,enabled,kind,cards,paint,noiseTaskMs:Math.round((noise.TaskDuration-idle.TaskDuration)*1000),cpuRate:rate,readyMs,startupTaskMs:Math.round(loaded.TaskDuration*1000),idleTaskMs:Math.round((idle.TaskDuration-loaded.TaskDuration)*1000),heapBytes:loaded.JSHeapUsedSize,nodes:loaded.Nodes,longTasks,errors});
+    results.push({memoryScenario:navigationMemory?(rich?'cached-card-pool-replacement':'board-route-replacement'):undefined,fixtureSeedMs:enabled&&rich?await page.evaluate(()=>Number(document.documentElement.dataset.jbpFixtureSeedMs)):0,startupProfile,navigationMemory,enabled,kind,cards,paint,noiseTaskMs:Math.round((noise.TaskDuration-idle.TaskDuration)*1000),cpuRate:rate,readyMs,startupTaskMs:Math.round(loaded.TaskDuration*1000),idleTaskMs:Math.round((idle.TaskDuration-loaded.TaskDuration)*1000),heapBytes:loaded.JSHeapUsedSize,nodes:loaded.Nodes,longTasks,errors});
     assert.deepEqual(errors,[]);await page.close();
    }
   }
