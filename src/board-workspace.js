@@ -40,8 +40,12 @@
   function known(fields, key, convert) { return Object.hasOwn(fields,key) ? convert(fields[key]) : undefined; }
   function name(value) { return value == null ? '' : typeof value === 'object' ? value.displayName ?? value.name ?? value.value ?? value.key ?? String(value.id ?? '') : String(value); }
   function domText(card, selectors) { const n = card.querySelector(selectors); return n ? n.textContent.trim() : undefined; }
+  let cardMetadata = new WeakMap();
   function observeCard(card) {
     const key = card.dataset.issueKey, entry = cached.get(key), f = entry?.controlIssue?.fields || {};
+    const previous=cardMetadata.get(card);
+    // Visibility is live; unchanged card fields do not need another subtree scan.
+    if(previous&&previous.key===key&&previous.entry===entry&&previous.field===prefs.teamField)return {...previous.row,nativeVisible:!!card.getClientRects().length};
     const row = {key,card,nativeVisible:!!card.getClientRects().length,at:entry?.at,error:entry?.error};
     row.summary = domText(card,'.ghx-summary') ?? known(f,'summary',name);
     row.status = domText(card,'.ghx-status') ?? known(f,'status',name); row.statusId=f.status?.id;
@@ -58,6 +62,7 @@
     const due = known(f,'duedate',name); row.due=due === '' || /^\d{4}-\d{2}-\d{2}$/.test(due||'') ? due : undefined;
     row.updated=known(f,'updated',name);
     row.parents=entry?.parents; row.extra=entry?.cardFields;
+    cardMetadata.set(card,{key,entry,field:prefs.teamField,row:{...row}});
     return row;
   }
   function contextDialog(key, opener) {
@@ -204,8 +209,14 @@
     drawCards();
   }
   function schedule(){if(!timer)timer=setTimeout(refresh,80);}
-  globalThis.JbpBoardWorkspace={navigationState(){return board&&!loading&&currentAccount()===account?{board,active:state.active,filters:{...filter}}:null;},navigationData(){return records.map(r=>({key:r.key,title:r.summary||''}));},activateView(id){if(loading||currentAccount()!==account||!state.views.some(v=>v.id===id))throw Error('Представление недоступно. Перечитайте личные настройки доски.');state={...state,active:id};filter=C.filters(state.views.find(v=>v.id===id).filters);viewOptions();inputs();drawCards();status('Представление применено в этой вкладке.');},update(id,rows,configuration){cacheBoard=String(id);cached=rows;config=configuration;schedule();}};
+  globalThis.JbpBoardWorkspace={navigationState(){return board&&!loading&&currentAccount()===account?{board,active:state.active,filters:{...filter}}:null;},navigationData(){return records.map(r=>({key:r.key,title:r.summary||''}));},activateView(id){if(loading||currentAccount()!==account||!state.views.some(v=>v.id===id))throw Error('Представление недоступно. Перечитайте личные настройки доски.');state={...state,active:id};filter=C.filters(state.views.find(v=>v.id===id).filters);viewOptions();inputs();drawCards();status('Представление применено в этой вкладке.');},update(id,rows,configuration){if(cached!==rows||config!==configuration||cacheBoard!==String(id))cardMetadata=new WeakMap();cacheBoard=String(id);cached=rows;config=configuration;schedule();}};
   new MutationObserver(changes=>{
+    // Invalidate every changed card, even when a refresh is already scheduled.
+    for(const change of changes){
+      const target=change.target.nodeType===3?change.target.parentElement:change.target;
+      if(target?.closest?.(owned))continue;
+      const card=target?.closest?.(selector);if(card)cardMetadata.delete(card);
+    }
     if(location.href!==lastURL||currentAccount()!==account){lastURL=location.href;schedule();return;}
     if(document.hidden)return;
     if(changes.some(m=>{

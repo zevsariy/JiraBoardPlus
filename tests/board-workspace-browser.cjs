@@ -19,6 +19,16 @@ require('../src/board-workspace-core.js');const C=JbpBoardWorkspaceCore;
  });
  async function page(){const p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto('https://jira.example/jira/secure/RapidBoard.jspa?rapidView=7');for(const f of ['ui-theme','jira-theme','work-calendar-core','board-core','board-workspace-core','compact-board','board-workspace','active-board'])await p.addScriptTag({path:path.join(__dirname,'../src/'+f+'.js')});await p.waitForFunction(()=>document.querySelector('[data-jbp-board]')?.shadowRoot.getElementById('text').textContent.includes('обновлено'));await p.waitForTimeout(150);return p;}
  const p=await page();assert.equal(calls.length,2,'same two requests as existing daily additions; no workspace fetches');
+ // Updating one card must not reread field subtrees of unchanged cards.
+ await p.evaluate(()=>{globalThis.fieldReads=[];const q=Element.prototype.querySelector;Element.prototype.querySelector=function(selector){if(this.matches('.ghx-issue')&&selector==='.ghx-summary')fieldReads.push(this.dataset.issueKey);return q.call(this,selector);};document.querySelector('[data-issue-key="D-1"] .ghx-summary').firstChild.data='Updated first';});
+ await p.waitForFunction(()=>JbpBoardWorkspace.navigationData().find(r=>r.key==='D-1')?.title==='Updated first');
+ assert.deepEqual(await p.evaluate(()=>[...new Set(fieldReads)]),['D-1'],'Unchanged card metadata is reused');
+ await p.evaluate(()=>{fieldReads=[];document.querySelector('[data-issue-key="D-1"] .ghx-summary').outerHTML='<span class="ghx-summary">Replaced first</span>';});
+ await p.waitForFunction(()=>JbpBoardWorkspace.navigationData().find(r=>r.key==='D-1')?.title==='Replaced first');
+ await p.waitForTimeout(250); // Includes active-board's coalesced redraw and cache notification.
+ assert.deepEqual(await p.evaluate(()=>[...new Set(fieldReads)]),['D-1'],'Existing active-board cache notification must not invalidate unchanged cards');
+
+
  await p.getByText('Фильтры и сохранение представления',{exact:true}).click();
  await p.locator('[data-filter=team]').selectOption('Alpha');await p.getByRole('button',{name:'Применить фильтры',exact:true}).click();
  assert.equal(await p.locator('[data-jbp-view-hidden]').count(),1);assert.equal(await p.locator('[data-issue-key="D-2"]').isVisible(),false);

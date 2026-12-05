@@ -34,7 +34,16 @@ globalThis.JbpCompactPanel ??= (() => {
   }
   function scheduleBoard(){if(!queued){queued=true;queueMicrotask(syncBoard);}}
   function watch(){
-    if(observer)return;observer=new MutationObserver(()=>scheduleBoard());observer.observe(document.body,{childList:true,subtree:true});addEventListener('popstate',scheduleBoard);addEventListener('focus',scheduleBoard);
+    if(observer)return;
+    // Card text, counters and other Jira content cannot change hub placement.
+    // Explicit registrations schedule their own update; observe structural replacement only.
+    const anchors='#header,.aui-header-primary,#ghx-pool,#ghx-plan,#ghx-backlog,[data-jbp-panel-hub],[data-jbp-board-panel],[data-jbp-tool-id]';
+    let lastURL=location.href;
+    observer=new MutationObserver(records=>{
+      if(location.href!==lastURL){lastURL=location.href;scheduleBoard();return;}
+      if(records.some(record=>[...record.addedNodes,...record.removedNodes].some(node=>node.nodeType===1&&(node.matches(anchors)||node.querySelector(anchors)))))scheduleBoard();
+    });
+    observer.observe(document.body,{childList:true,subtree:true});addEventListener('popstate',scheduleBoard);addEventListener('focus',scheduleBoard);
   }
   function registerToolbar(host){
     if(toolbars.has(host))return;host.dataset.jbpToolId=String(++registerBoard.serial);host.style.cssText='position:static!important;display:flex!important;flex-direction:column;align-items:stretch;gap:4px;width:100%;max-width:100%;margin:0!important;padding:0!important';for(const item of [host,...host.querySelectorAll('*')])if(item.shadowRoot){const style=document.createElement('style');style.textContent='button{display:block!important;width:100%!important;box-sizing:border-box!important;text-align:left!important;font:13px/1.4 system-ui!important;padding:8px 10px!important;margin:0!important;border:0!important;border-radius:4px!important;background:transparent!important;color:var(--ui-text,#172b4d)!important}button:hover{background:var(--ui-hover,#e9f2ff)!important}button:focus-visible{outline:2px solid #0052cc;outline-offset:-2px}';item.shadowRoot.append(style);}toolbars.add(host);watch();scheduleBoard();
