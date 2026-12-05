@@ -37,13 +37,13 @@
  let opened=false,closeLibrary,openedHost,openedTarget;
  async function library(target,{inline=false}={}){
   if(opened)return;opened=true;
-  const targetContext=target&&context(target),targetForm=target?.closest('form');let refreshForm;const formChanged=e=>{if(inline&&e.target.matches?.('[name=pid],[name=issuetype]'))refreshForm?.();};if(inline)targetForm?.addEventListener('change',formChanged);
+  const targetContext=target&&context(target),targetForm=target?.closest('form');let refreshForm;const formChanged=e=>{if(inline&&e.target.matches?.('[name=pid],[name=issuetype],#project-field,#issuetype-field'))refreshForm?.();};if(inline)for(const type of ['input','change'])targetForm?.addEventListener(type,formChanged);
   const host=node('div',undefined,document.body);host.dataset.jbpComposerDialog='';openedHost=host;openedTarget=target;const root=host.attachShadow({mode:'open'});
   if(inline)(controls.get(target)||target).insertAdjacentElement('afterend',host);
   node('style',':host{color-scheme:light dark}dialog{font:14px system-ui;width:680px;max-width:calc(100vw - 48px);max-height:85vh;border:1px solid #888;border-radius:10px;padding:20px}button,input,textarea,select{font:inherit;margin:5px 0;padding:7px;box-sizing:border-box}button{margin-right:8px}textarea,input,select{display:block;width:100%}textarea{min-height:100px}section{border-top:1px solid #888;margin-top:15px;padding-top:10px}p{line-height:1.5}',root);
   globalThis.JbpUI?.mount(root,true);
   const dialog=node(inline?'section':'dialog',undefined,root);dialog.setAttribute('aria-label',inline?'Шаблоны задач':'Локальные черновики и шаблоны');if(inline){dialog.dataset.inlineTemplates='';dialog.setAttribute('role','region');node('style',':host{display:block;max-width:100%;margin:8px 0}[data-inline-templates] .composer-header{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:8px}[data-inline-templates] h2{font-size:16px;margin:0}[data-inline-templates]{font:13px/1.5 system-ui;padding:12px;border:1px solid var(--ui-line,#dfe1e6);border-radius:6px;background:var(--ui-surface,#fff);color:var(--ui-text,#172b4d);overflow-wrap:anywhere}input,textarea,select{max-width:100%;min-width:0}details>summary{cursor:pointer;font-weight:600;margin:8px 0}section[hidden],nav[hidden]{display:none!important}',root);}
-  const close=()=>{targetForm?.removeEventListener('change',formChanged);opened=false;openedHost=openedTarget=null;for(const type of ['keydown','keypress','keyup'])removeEventListener(type,shield,true);if(!inline)dialog.close();host.remove();if(target?.isConnected)target.focus();};
+  const close=()=>{for(const type of ['input','change'])targetForm?.removeEventListener(type,formChanged);opened=false;openedHost=openedTarget=null;for(const type of ['keydown','keypress','keyup'])removeEventListener(type,shield,true);if(!inline)dialog.close();host.remove();if(target?.isConnected)target.focus();};
   closeLibrary=close;
   const shield=e=>{if(e.composedPath().includes(host)){e.stopImmediatePropagation();if(inline&&e.type==='keydown'&&e.key==='Enter'&&e.composedPath()[0]?.matches?.('input:not([type=checkbox]):not([type=date])'))e.preventDefault();if(e.type==='keydown'&&e.key==='Escape'&&!e.isComposing){e.preventDefault();close();}}};for(const type of ['keydown','keypress','keyup'])addEventListener(type,shield,true);
   dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
@@ -73,7 +73,19 @@
    button(drafts,'Удалить выбранный черновик',()=>action(async()=>{if(!chosen)return;await rpc({op:'draftDelete',id:chosen.id,revision:chosen.revision});await render();status.textContent='Черновик удалён.';}));
    const templates=node('section',undefined,body);templates.dataset.composerSection='templates';if(!inline)node('h3','Личные шаблоны задач и комментариев',templates);
    const pick=input(templates,'Шаблон','','select');node('option',inline?'Выберите шаблон…':'Новый шаблон',pick).value='';
-   const formContext=()=>{const f=target?.closest('form');const values=n=>{const el=f?.querySelector('[name="'+n+'"]');const label=el?.selectedOptions?.[0]?.textContent||'';return [el?.value,label,label.match(/\(([A-Z][A-Z0-9_]*)\)/)?.[1]].filter(Boolean);};return {project:values('pid'),issueType:values('issuetype')};};
+   const formContext=()=>{
+    const form=target?.closest('form');
+    const values=(name,displayId)=>{
+     const field=form?.querySelector('[name="'+name+'"]'),display=form?.querySelector('#'+displayId);
+     // Jira AUI keeps the selected ID in a hidden input and its label in a separate combobox.
+     // Read both within this form; ordinary select-based Jira forms remain supported.
+     const label=(display?.value||field?.selectedOptions?.[0]?.textContent||'').trim();
+     const aliases=[field?.value,label];
+     if(name==='pid'){const match=label.match(/^(.*?)\s*\(([A-Z][A-Z0-9_]*)\)\s*$/);if(match)aliases.push(match[1],match[2]);}
+     return [...new Set(aliases.map(v=>String(v||'').trim()).filter(Boolean))];
+    };
+    return {project:values('pid','project-field'),issueType:values('issuetype','issuetype-field')};
+   };
    const ctx=formContext();
    for(const t of [...data.templates].filter(t=>!inline||JbpComposer.matches(t,ctx)).sort((a,b)=>Number(JbpComposer.matches(b,ctx))-Number(JbpComposer.matches(a,ctx))))node('option',(JbpComposer.matches(t,ctx)?'✓ ':'')+t.name+(t.project||t.issueType?' · '+[t.project,t.issueType].filter(Boolean).join(' / '):''),pick).value=t.id;
    const form=target?.closest('form');const find=f=>form?.querySelector('[name="'+f+'"]');
