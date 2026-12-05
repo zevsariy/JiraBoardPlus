@@ -127,11 +127,11 @@
       if(data&&prefs.age&&(prefs.workCalendarEnabled||prefs.source==='jira')){
         const signature=calendarSignature??=JSON.stringify([JbpWorkCalendar.fromPrefs(prefs),prefs.timeMode]),cached=calendarRows.get(data);
         if(cached?.signature===signature)data=cached.value;
-        else{const source=data;try{const statuses=B.jiraTimes(data.controlIssue,prefs.timeMode,data.observedAt??data.at,prefs);data={...data,statuses,hours:statuses.find(v=>v.current)?.hours,ageError:null,source:'jira',ageTitle:JbpWorkCalendar.describe(JbpWorkCalendar.fromPrefs(prefs))+` · ${prefs.timeMode==='total'?'сумма визитов':'последний визит'} · день = 24 учитываемых часа. Данные на ${new Date(data.at).toLocaleString()}.`};}catch(e){data={...data,hours:null,statuses:[],ageError:e.message,source:'jira'};}calendarRows.set(source,{signature,value:data});}
+        else{const source=data;try{const statuses=B.jiraTimes(data.controlIssue,prefs.timeMode,data.observedAt??data.at,prefs);data={...data,statuses,hours:statuses.find(v=>v.current)?.hours,ageError:null,source:'jira',ageStamp:data.at,ageStampMode:'date',ageTitle:JbpWorkCalendar.describe(JbpWorkCalendar.fromPrefs(prefs))+` · ${prefs.timeMode==='total'?'сумма визитов':'последний визит'} · день = 24 учитываемых часа. Данные на `};}catch(e){data={...data,hours:null,statuses:[],ageError:e.message,source:'jira'};}calendarRows.set(source,{signature,value:data});}
       }
       const signals=risks.get(key)||[];
       cardAttribute(card,'data-jbp-risk',signals.length>0);cardProperty(card,'--jbp-risk',signals[0]?.color);
-      if(signals.length){tags.push({type:'risk',text:'Риск: '+signals[0].name,title:signals.map(s=>s.reason).join('\n')+'\nПо данным карточек, загруженным '+new Date(data.at).toLocaleString()});}
+      if(signals.length){tags.push({type:'risk',text:'Риск: '+signals[0].name,title:signals.map(s=>s.reason).join('\n')+'\nПо данным карточек, загруженным ',stamp:data.at});}
       const scoped=prefs.scope&&additions.has(key);if(scoped)added++;
       cardAttribute(card,'data-jbp-added',scoped&&prefs.scopeOutline);
       cardProperty(card,'--jbp-added',scoped&&prefs.scopeOutline?prefs.color:null);
@@ -145,7 +145,7 @@
         if(prefs.daily){const daily=[...(data.controlIssue?B.daily(data.controlIssue,prefs.staleDays,Date.now(),prefs):(data.daily||[]).filter(t=>t.type!=='flagged')),...(data.daily||[]).filter(t=>t.type==='flagged')].filter(t=>prefs[t.type]);if(daily.length)attention++;tags.push(...daily);}
         if(prefs.build&&data.build)tags.push({type:'build',text:'Есть билд',title:`Поле ${prefs.buildField} заполнено; статус соответствует настройкам.`});
         if(prefs.build&&data.buildError)tags.push({type:'error',text:'Билд: ?',title:data.buildError});
-        if(prefs.age)tags.push({type:'age',text:data.hours==null?'Время: ?':B.formatHours(data.hours,prefs.timeUnit),title:data.ageError||data.ageTitle||'Нет данных о времени.',items:data.ageError?[]:data.statuses,source:data.source||prefs.source});
+        if(prefs.age)tags.push({type:'age',text:data.hours==null?'Время: ?':B.formatHours(data.hours,prefs.timeUnit),title:data.ageError||data.ageTitle||'Нет данных о времени.',items:data.ageError?[]:data.statuses,source:data.source||prefs.source,stamp:data.ageError?undefined:data.ageStamp,stampMode:data.ageStampMode,stampEnd:'.'});
         if(data.error)tags.push({type:'error',text:'Данные: ?',title:`${data.error}${data.daily||data.hours!=null?'\nПоказаны последние доступные данные.':''}`});
       }
       const old=card.querySelector('[data-jbp-card]');
@@ -155,14 +155,16 @@
       const host=document.createElement('div');host.dataset.jbpCard='';host.dataset.signature=signature;
       const root=host.attachShadow({mode:'open'});root.innerHTML='<style>:host{font:11px "Segoe UI",sans-serif;pointer-events:auto!important}.tags{display:flex;flex-wrap:wrap;gap:3px;pointer-events:auto}button{font:inherit;border:0;padding:2px 5px;background:#fff0ce;color:#694600;border-radius:3px;line-height:1.4;pointer-events:auto!important;cursor:help;display:inline-flex;align-items:center;gap:4px}.dueSoon{background:#fff0ce;color:#694600;font-weight:600}.age{background:#edf0ff;color:#333e8a}.scope{background:#eee8ff;color:#422d73}.overdue,.blocked{background:#ffebe6;color:#a02018}.build,.unblocked{background:#dcf5e7;color:#155c37}.error,.unknown{background:#fff0ce;color:#694600}.custom{background:#f1f4f9;color:#344563;max-width:100%;min-width:0;overflow:hidden;text-align:left}.custom .name{font-weight:600;flex-shrink:0;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.custom .value{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.custom.row{flex-basis:100%;justify-content:space-between;padding:4px 6px;border-left:2px solid #b8c6d9}.custom.row .value{text-align:right}:host-context(#ghx-pool[data-jbp-compact]) .custom{display:none!important}:host-context(#ghx-pool[data-jbp-compact]) .tags{gap:2px}.custom.unknown{background:#fff0ce;color:#694600}</style><div class="tags"></div>';globalThis.JbpUI?.mount(root,true);
       for(const tag of tags){
-        const button=document.createElement('button');button.type='button';button.textContent=tag.text;button.className=`${tag.type||''} ${tag.tone||''}`;button.title=tag.title;
+        const button=document.createElement('button');button.type='button';button.textContent=tag.text;button.className=`${tag.type||''} ${tag.tone||''}`;button.title='';
+        let description;const describeTag=()=>description??=tag.title+(tag.stamp===undefined?'':(tag.stampMode==='time'?new Date(tag.stamp).toLocaleTimeString():new Date(tag.stamp).toLocaleString())+(tag.stampEnd||''));
         if(tag.type==='custom'){button.classList.toggle('row',prefs.cardFieldsStyle==='rows');const name=document.createElement('span'),value=document.createElement('span');name.className='name';name.textContent=tag.fieldName;value.className='value';value.textContent=tag.fieldValue;button.replaceChildren(name,value);button.setAttribute('aria-label',tag.text);}
         if(tag.type==='age'){const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 16 16');icon.setAttribute('width','13');icon.setAttribute('height','13');icon.setAttribute('aria-hidden','true');icon.innerHTML='<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 4v4l3 2" fill="none" stroke="currentColor" stroke-width="1.4"/>';button.prepend(icon);}
         const popup=tag.type!=='age'||prefs.agePopup;
-        const show=()=>{if(!popup||restoringTooltipFocus)return;showTooltip(button,tag.type==='age'?`${tag.source==='timepiece'?'Timepiece':'Jira'} · ${key}`:tag.type==='custom'?`${tag.fieldName} · ${key}`:`${tag.text} · ${key}`,tag.title,tag.items||[]);};
+        const show=()=>{if(!popup||restoringTooltipFocus)return;showTooltip(button,tag.type==='age'?`${tag.source==='timepiece'?'Timepiece':'Jira'} · ${key}`:tag.type==='custom'?`${tag.fieldName} · ${key}`:`${tag.text} · ${key}`,describeTag(),tag.items||[]);};
         for(const type of ['pointerdown','mousedown','dblclick'])button.addEventListener(type,e=>e.stopPropagation());
         button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();show();});
         if(popup){button.title='';button.setAttribute('aria-expanded','false');button.addEventListener('pointerenter',show);button.addEventListener('pointerleave',scheduleHide);button.addEventListener('focus',show);button.addEventListener('blur',scheduleHide);}
+        if(!popup){const updateTitle=()=>{button.title=describeTag();};button.addEventListener('pointerenter',updateTitle);button.addEventListener('focus',updateTitle);}
         root.querySelector('.tags').append(button);
       }
       card.append(host);
@@ -239,7 +241,7 @@
           if(p.source==='timepiece'&&!p.workCalendarEnabled){const params=new URLSearchParams({issueKey:key,columnsBy:'statusDuration',multiVisitBehavior:p.timeMode,calendar:p.calendar,dayLength:'24HourDays',viewFormat:'hours',outputType:'json'});const report=await get(`tis/report/1.0/api/issue?${params}`,signal);entry.statuses=B.timepieceStatuses(report,key,issue.fields.status?.id,p.timeMode,p.timeUnit);}
           else entry.statuses=B.jiraTimes(issue,p.timeMode,responseTimes.get(issue),p);
           entry.hours=entry.statuses.find(v=>v.current)?.hours;
-          entry.ageTitle=`${entry.source==='timepiece'?'Timepiece':'Jira'} · ${issue.fields.status?.name}\n${p.timeMode==='last'?'Текущий визит (для других статусов — последний)':'Сумма всех визитов в каждый статус'} · календарь ${p.workCalendarEnabled?JbpWorkCalendar.describe(JbpWorkCalendar.fromPrefs(p)):p.source==='timepiece'?p.calendar:'24×7'}\nДень = 24 ч, неделя = 168 ч. Данные на ${new Date(entry.at).toLocaleTimeString()}.`;
+          entry.ageTitle=`${entry.source==='timepiece'?'Timepiece':'Jira'} · ${issue.fields.status?.name}\n${p.timeMode==='last'?'Текущий визит (для других статусов — последний)':'Сумма всех визитов в каждый статус'} · календарь ${p.workCalendarEnabled?JbpWorkCalendar.describe(JbpWorkCalendar.fromPrefs(p)):p.source==='timepiece'?p.calendar:'24×7'}\nДень = 24 ч, неделя = 168 ч. Данные на `;entry.ageStamp=entry.at;entry.ageStampMode='time';
         }catch(e){if(signal.aborted)throw e;entry.ageError=e.message;}}
         nextRows.set(key,entry);
       }catch(e){if(!signal.aborted)nextRows.set(key,{...rows.get(key),at:Date.now(),config:signature,error:e.message,ageError:e.message});}}})();
