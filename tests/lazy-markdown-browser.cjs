@@ -7,11 +7,11 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
   const manifest=JSON.parse(fs.readFileSync('manifest.json','utf8'));manifest.host_permissions=['https://jira.example/*'];fs.writeFileSync(path.join(extension,'manifest.json'),JSON.stringify(manifest));
   context=await chromium.launchPersistentContext(profile,{channel:'chromium',headless:true,args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`],ignoreDefaultArgs:['--disable-extensions']});
   const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
-  await worker.evaluate(async()=>{
+  await worker.evaluate(()=>serial(async()=>{
    globalThis.traffic=[];globalThis.fetch=async url=>{traffic.push(String(url));throw Error('Network forbidden');};
    globalThis.parserLoads=0;const inject=chrome.scripting.executeScript.bind(chrome.scripting);chrome.scripting.executeScript=options=>{if(options.files?.includes('src/vendor/marked.umd.js'))parserLoads++;return inject(options);};
    await chrome.storage.local.set({jbpReportsV1:{baseUrl:'https://jira.example',queries:[],results:{},jobs:{},context:'',fieldNames:{}},jbpBoardPrefs:{visuals:false},jbpAI:{enabled:true,board:true,endpoint:'https://model.example/v1',model:'fixture'}});await syncContent();
-  });
+  }));
   const before=await worker.evaluate(()=>chrome.storage.local.get(['jbpBoardPrefs','jbpAI']));
   await context.route('https://**/*',r=>{assert.equal(r.request().url(),'https://jira.example/secure/RapidBoard.jspa?rapidView=1');assert.equal(r.request().resourceType(),'document');return r.fulfill({contentType:'text/html',body:'<header id="header"><div class="aui-header-primary"></div></header><div id="ghx-pool"></div>'});});
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('https://jira.example/secure/RapidBoard.jspa?rapidView=1');

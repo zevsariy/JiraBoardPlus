@@ -26,7 +26,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
  assert.equal(await page.evaluate(()=>dateCalls),1);
  await page.keyboard.press('Escape');await age.click();await page.locator('[data-jbp-tooltip]').waitFor();
  assert.equal(await page.evaluate(()=>dateCalls),1,'Reopening the same tooltip reuses its description');
- await page.keyboard.press('Escape');await page.evaluate(()=>change({agePopup:false}));
+ await page.keyboard.press('Escape');await page.mouse.move(1100,600);await age.evaluate(node=>node.blur());await page.evaluate(()=>change({agePopup:false}));
  await page.waitForFunction(()=>!document.querySelector('[data-jbp-card]').shadowRoot.querySelector('.age').hasAttribute('aria-expanded'));
  assert.equal(await page.evaluate(()=>dateCalls),1,'Disabling popups does not eagerly format native titles');
  await age.hover();assert.ok((await age.getAttribute('title')).includes(expected));await age.focus();assert.ok((await age.getAttribute('title')).includes(expected));assert.equal(await page.locator('[data-jbp-tooltip]').count(),0);

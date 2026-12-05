@@ -109,7 +109,13 @@
   if(host&&!host.isConnected)render();
  }
  function schedule(){if(!stopped){clearTimeout(timer);timer=setTimeout(scan,80);}}
- const observer=new MutationObserver(records=>{if(records.some(r=>r.type==='attributes'?r.target.matches('meta[name="ajs-remote-user"],meta[name="ajs-dashboard-id"],#dashboard,#dashboard-content,.gadget,.layout,ul.column'):!r.target.closest?.('[data-jbp-dashboard-control],[data-jbp-dashboard-style]')&&[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&!n.matches('[data-jbp-dashboard-control],[data-jbp-dashboard-style]'))))schedule();});
+ const structuralSelector='#dashboard,#dashboard-content,meta[name="ajs-remote-user"],meta[name="ajs-dashboard-id"],#jbp-native-dashboard';
+ const observer=new MutationObserver(records=>{if(records.some(r=>{
+  if(r.type==='attributes')return r.target.matches('meta[name="ajs-remote-user"],meta[name="ajs-dashboard-id"],#dashboard,#dashboard-content,.gadget,.layout,ul.column');
+  if(r.target.closest?.('[data-jbp-dashboard-control],[data-jbp-dashboard-style]'))return false;
+  const inside=r.target.closest?.('#dashboard,#dashboard-content');
+  return [...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&!n.matches('[data-jbp-dashboard-control],[data-jbp-dashboard-style]')&&(inside||n.matches(structuralSelector)||n.querySelector(structuralSelector)));
+ }))schedule();});
  observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['content','class','id','data-id']});
  const changed=m=>{if(m.type!=='nativeDashboardChanged'||m.key!==key||m.revision===saved.revision||busy)return;if(draft){notice='Раскладка изменена в другой вкладке. Сохранение защищено от перезаписи; перечитайте сохранённое.';render();}else void load();};chrome.runtime.onMessage.addListener(changed);
  for(const event of ['popstate','hashchange','pageshow'])window.addEventListener(event,schedule);globalThis.navigation?.addEventListener('currententrychange',schedule);
