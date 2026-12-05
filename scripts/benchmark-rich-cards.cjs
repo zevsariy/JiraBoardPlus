@@ -27,12 +27,20 @@ process.chdir(path.resolve(__dirname,'..'));
     JbpWorkCalendar.fromPrefs=(...args)=>{calls++;return original(...args);};
     const run=()=>{calls=0;const start=performance.now();draw(pool);return {ms:performance.now()-start,calendarValidations:calls};};
     const cold=run(),warm=Array.from({length:5},run);JbpWorkCalendar.fromPrefs=original;
+    const first=pool.querySelector('[data-jbp-card]'),previous=first.shadowRoot.querySelector('.age').textContent;
+    prefs={...prefs,timeMode:'total'};draw(pool);
+    const entry=rows.get('D-1'),expected=B.formatHours(B.jiraTimes(entry.controlIssue,'total',entry.at,prefs).find(v=>v.current).hours,prefs.timeUnit);
+    const actual=pool.querySelector('[data-jbp-card]').shadowRoot.querySelector('.age').textContent;
+    if(actual!==expected||actual===previous)throw Error('Time mode change reused stale duration');
+    prefs={...prefs,timeMode:'last'};draw(pool);
+    if(pool.querySelector('[data-jbp-card]').shadowRoot.querySelector('.age').textContent!==previous)throw Error('Last visit duration was not restored');
     return {cold,warm,tags:pool.querySelectorAll('[data-jbp-card]').length,text:pool.querySelector('[data-jbp-card]').shadowRoot.textContent};
    };\n`+marker);
    await page.addScriptTag({content:source});
    assert.deepEqual(errors,[]);const result=await page.evaluate(()=>richProbe());
    assert.equal(result.tags,count);assert.match(result.text,/ПРОСРОЧЕНА|Просрочена|Просрочено/i);assert.deepEqual(errors,[]);
-   assert.doesNotMatch(result.text,/�����: \?/);delete result.text;console.log(JSON.stringify({count,cpuRate:Number(process.env.JBP_CPU_RATE||1),...result}));
+   if(process.env.JBP_RICH_REGRESSION)assert.ok(result.warm.every(r=>r.calendarValidations<=count+1),'Shared calendar must be prepared once per draw');
+   assert.doesNotMatch(result.text,/\u0412\u0440\u0435\u043c\u044f: \?/);delete result.text;console.log(JSON.stringify({count,cpuRate:Number(process.env.JBP_CPU_RATE||1),...result}));
    await page.close();
   }
  }finally{await browser.close();}

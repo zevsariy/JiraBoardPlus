@@ -112,11 +112,11 @@
   function draw(pool,visible=cards(pool)){
     globalThis.JbpBoardWorkspace?.update(current,rows,boardConfiguration);
     if(tooltip&&!tooltipAnchor?.isConnected)hideTooltip();
-    let attention=0,added=0;const risks=risksForCards();
+    let attention=0,added=0,calendarSignature;const risks=risksForCards();
     for(const card of visible){
       const key=card.dataset.issueKey,tags=[];let data=rows.get(key);
       if(data&&prefs.age&&(prefs.workCalendarEnabled||prefs.source==='jira')){
-        const signature=JSON.stringify([JbpWorkCalendar.fromPrefs(prefs),prefs.timeMode]),cached=calendarRows.get(data);
+        const signature=calendarSignature??=JSON.stringify([JbpWorkCalendar.fromPrefs(prefs),prefs.timeMode]),cached=calendarRows.get(data);
         if(cached?.signature===signature)data=cached.value;
         else{const source=data;try{const statuses=B.jiraTimes(data.controlIssue,prefs.timeMode,data.observedAt??data.at,prefs);data={...data,statuses,hours:statuses.find(v=>v.current)?.hours,ageError:null,source:'jira',ageTitle:JbpWorkCalendar.describe(JbpWorkCalendar.fromPrefs(prefs))+` · ${prefs.timeMode==='total'?'сумма визитов':'последний визит'} · день = 24 учитываемых часа. Данные на ${new Date(data.at).toLocaleString()}.`};}catch(e){data={...data,hours:null,statuses:[],ageError:e.message,source:'jira'};}calendarRows.set(source,{signature,value:data});}
       }
