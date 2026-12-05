@@ -26,7 +26,7 @@ process.chdir(path.resolve(__dirname,'..'));
    const marker='  new MutationObserver';assert.ok(source.includes(marker));
    source=source.replace('const step=()=>{', 'const step=()=>{globalThis.richSlices??=[];const sliceStart=performance.now();try{');
    // Record actual callback CPU, excluding timer waits and browser idle periods.
-   if(source.includes('const sliceStart=performance.now()'))source=source.replace('    };\n    queueDraw(step);', '    }finally{richSlices.push(performance.now()-sliceStart);}};\n    queueDraw(step);');
+   if(source.includes('const sliceStart=performance.now()'))source=source.replace('    };\n    job.step=step;queueDraw(step);', '    }finally{richSlices.push(performance.now()-sliceStart);}};\n    job.step=step;queueDraw(step);');
    source=source.replace(marker,`globalThis.richProbe=async()=>{
     prefs=B.validate({visuals:true,daily:true,age:true,source:'jira',scope:false,summary:false,nativeRefreshMode:'manual',nativeRefreshPauseHidden:false});
     current='1';const at=Date.now(),config=fetchKey(prefs);
@@ -44,6 +44,11 @@ process.chdir(path.resolve(__dirname,'..'));
     prefs={...prefs,timeMode:'last'};draw(pool);await settle();
     if(pool.querySelector('[data-jbp-card]').shadowRoot.querySelector('.age').textContent!==previous)throw Error('Last visit duration was not restored');
     if(globalThis.checkCancellation){
+     let dragReads=0,held=false;const dragDaily=B.daily;
+     B.daily=(...args)=>{if(++dragReads===1)queueMicrotask(()=>{held=true;pool.querySelector('.ghx-issue').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));});return dragDaily(...args);};
+     draw(pool);while(!held)await new Promise(r=>setTimeout(r,0));const before=dragReads;
+     await new Promise(r=>setTimeout(r,30));const after=dragReads;document.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}));await settle();B.daily=dragDaily;
+     if(before>=rows.size||after!==before)throw Error('Rendering changed card geometry while a native drag was held');
      let visits=new Set();const originalDaily=B.daily;
      B.daily=(issue,...args)=>{visits.add(issue.key);return originalDaily(issue,...args);};
      const repeating=setInterval(()=>draw(pool),2);draw(pool);

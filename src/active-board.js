@@ -34,13 +34,18 @@
   function cardPool(){return planning()?document.querySelector('#ghx-plan, #ghx-backlog'):document.querySelector('#ghx-pool');}
   function cards(pool){return [...pool.querySelectorAll('.ghx-issue[data-issue-key], .ghx-issue-compact[data-issue-key]')].filter(el=>keyPattern.test(el.dataset.issueKey)&&(el.getClientRects().length||el.hasAttribute('data-jbp-view-hidden')||el.hasAttribute('data-jbp-compact-hidden')));}
   function clearCardStyle(el){el.removeAttribute('data-jbp-risk');el.style.removeProperty('--jbp-risk');el.removeAttribute('data-jbp-added');el.removeAttribute('data-jbp-filled');for(const key of ['--jbp-added','--jbp-width','--jbp-fill'])el.style.removeProperty(key);}
-  let drawJob,drawChannel,drawCallback;
+  let drawJob,drawChannel,drawCallback,drawHeld=false;
   // Posted tasks yield to input/paint without nested timeout clamping. Keep only the latest continuation.
   function queueDraw(callback){
     if(!drawChannel){drawChannel=new MessageChannel();drawChannel.port1.onmessage=()=>{const next=drawCallback;drawCallback=null;next?.();};}
     drawCallback=callback;drawChannel.port2.postMessage(null);
   }
   function cancelDraw(){drawCallback=null;drawJob=null;}
+  const holdDraw=event=>{if(event.target.closest?.('.ghx-issue[data-issue-key],.ghx-issue-compact[data-issue-key]'))drawHeld=true;};
+  const releaseDraw=()=>{if(!drawHeld)return;drawHeld=false;if(drawJob?.step)queueDraw(drawJob.step);};
+  for(const name of ['pointerdown','mousedown','dragstart'])document.addEventListener(name,holdDraw,true);
+  for(const name of ['pointerup','mouseup','pointercancel','dragend','drop'])document.addEventListener(name,releaseDraw,true);
+  addEventListener('blur',releaseDraw);
   function clean(){cancelDraw();riskCache=null;hideTooltip();document.querySelectorAll('[data-jbp-card],[data-jbp-board]').forEach(el=>el.remove());document.querySelectorAll('[data-jbp-added],[data-jbp-filled],[data-jbp-risk]').forEach(clearCardStyle);bar=null;}
   const css=document.createElement('style');css.textContent='[data-jbp-risk]{box-shadow:inset 5px 0 var(--jbp-risk)!important}[data-jbp-added]{outline:var(--jbp-width) solid var(--jbp-added)!important;outline-offset:calc(-1 * var(--jbp-width))}[data-jbp-filled]{background-color:var(--jbp-fill)!important}[data-jbp-card]{display:block;clear:both;padding:4px 7px;pointer-events:auto!important;position:relative;z-index:2}[data-jbp-board]{display:block;clear:both;margin:6px 10px}';document.head.append(css);
   // The origin-wide lock also covers other Jira tabs. No issue data is stored in page storage.
@@ -180,12 +185,13 @@
     if(bar.shadowRoot.getElementById('text').textContent!==text)bar.shadowRoot.getElementById('text').textContent=text;
     const errorText=errors.join('\n');if(bar.shadowRoot.getElementById('error').textContent!==errorText)bar.shadowRoot.getElementById('error').textContent=errorText;
     };
-    if(visible.length<=20){for(const card of visible)renderCard(card);finish();return;}
+    if(visible.length<=20&&!drawHeld){for(const card of visible)renderCard(card);finish();return;}
     const job={pool,href:location.href,prefs,rows,additions,account:boardAccount,rules:controlRules,cards:visible,keys:visible.map(card=>card.dataset.issueKey)};drawJob=job;
     let index=0;
     const step=()=>{
       if(drawJob!==job)return;
-      if(document.hidden||!pool.isConnected||location.href!==job.href||prefs!==job.prefs||rows!==job.rows||controlRules!==job.rules||boardAccount!==job.account||!prefs.visuals){cancelDraw();return;}
+      if(document.hidden||(prefs.nativeRefreshPauseHidden&&!document.hasFocus())||!pool.isConnected||location.href!==job.href||prefs!==job.prefs||rows!==job.rows||controlRules!==job.rules||boardAccount!==job.account||!prefs.visuals){cancelDraw();return;}
+      if(drawHeld)return;
       const start=performance.now();let count=0;
       while(index<visible.length&&count<20&&(count===0||performance.now()-start<4)){
         const card=visible[index++];count++;
@@ -194,7 +200,7 @@
       if(index<visible.length)queueDraw(step);
       else{drawJob=null;finish();if(job.again)draw(pool);}
     };
-    queueDraw(step);
+    job.step=step;queueDraw(step);
   }
   async function refresh(){
     lastLocation=location.href;
@@ -276,5 +282,5 @@
     timer=setTimeout(()=>{timer=null;refresh();},80);
   }).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['data-issue-key','id']});
   addEventListener('focus',refresh);addEventListener('blur',()=>{if(prefs.nativeRefreshPauseHidden){controller?.abort();rerun=false;}});
-  setInterval(refresh,15000);addEventListener('popstate',refresh);document.addEventListener('visibilitychange',()=>{if(document.hidden){controller?.abort();rerun=false;}else refresh();});
+  setInterval(refresh,15000);addEventListener('popstate',refresh);document.addEventListener('visibilitychange',()=>{if(document.hidden){drawHeld=false;cancelDraw();controller?.abort();rerun=false;}else refresh();});
 })();
