@@ -1,0 +1,25 @@
+const {chromium}=require('playwright'),assert=require('node:assert/strict');
+(async()=>{const browser=await chromium.launch({headless:true});try{
+ const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',r=>{assert.equal(r.request().resourceType(),'document');return r.fulfill({contentType:'text/html',body:'<main id="wrapper"><div id="ghx-pool">Board</div></main><aside id="noise"></aside>'});});
+ await page.goto('https://jira.example/secure/RapidBoard.jspa?rapidView=7&view=work');await page.clock.install();
+ await page.evaluate(()=>{globalThis.messages=[];globalThis.chrome={runtime:{onMessage:{addListener(){}},sendMessage:async m=>{messages.push(m.type);return {ok:true,data:m.type==='boardPrefsGet'?{nativeRefreshMode:'manual'}:{supported:true}};}}};globalThis.geometry=0;const get=Element.prototype.getClientRects;Element.prototype.getClientRects=function(){if(this.id==='ghx-pool')geometry++;return get.call(this);};});
+ await page.addScriptTag({path:'src/native-refresh.js'});const panel=page.locator('[data-jbp-refresh]');await panel.waitFor();await page.clock.runFor(250);
+ const start=await page.evaluate(()=>geometry);await page.clock.runFor(5000);assert.equal(await page.evaluate(()=>geometry),start,'Idle panel must not poll board geometry');
+ const messages=await page.evaluate(()=>globalThis.messages.length);
+ await page.evaluate(()=>document.querySelector('#noise').replaceChildren(document.createElement('span')));await page.clock.runFor(250);assert.equal(await page.evaluate(()=>geometry),start,'Unrelated DOM must not trigger board geometry reads');
+ await page.evaluate(()=>document.querySelector('#wrapper').style.display='none');await panel.waitFor({state:'detached'});
+ await page.evaluate(()=>document.querySelector('#wrapper').style.display='');await panel.waitFor();
+ await page.evaluate(()=>document.querySelector('#ghx-pool').outerHTML='<div id="ghx-pool">Replacement</div>');await page.clock.runFor(250);await panel.waitFor();
+ assert.equal(await panel.evaluate(n=>n.nextElementSibling?.id),'ghx-pool');
+ await panel.evaluate(n=>n.remove());await page.clock.runFor(250);await panel.waitFor();
+ await page.evaluate(()=>history.pushState({},'','?rapidView=7&view=report'));await page.clock.runFor(250);await panel.waitFor({state:'detached'});
+ await page.evaluate(()=>history.pushState({},'','?rapidView=7&view=work'));await page.clock.runFor(250);await panel.waitFor();
+ const beforeHidden=await page.evaluate(()=>geometry);
+ await page.evaluate(()=>{globalThis.fixtureHidden=true;Object.defineProperty(document,'hidden',{configurable:true,get:()=>fixtureHidden});document.dispatchEvent(new Event('visibilitychange'));document.querySelector('[data-jbp-refresh]').remove();document.querySelector('#ghx-pool').textContent='Changed while hidden';});
+ await page.clock.runFor(5000);assert.equal(await page.evaluate(()=>geometry),beforeHidden,'Hidden tabs must not read geometry');
+ await page.evaluate(()=>{fixtureHidden=false;document.dispatchEvent(new Event('visibilitychange'));});await panel.waitFor();
+ await page.evaluate(()=>document.dispatchEvent(new CustomEvent('jbp-native-refresh-status',{detail:JSON.stringify({supported:true,running:true})})));assert.equal(await panel.getByRole('button').isDisabled(),true);
+ assert.equal(await page.evaluate(()=>globalThis.messages.length),messages,'DOM/status changes must not configure or poll Jira');assert.deepEqual(errors,[]);
+ console.log('Native refresh panel: idle and unrelated DOM cause zero geometry reads; visibility, replacement, removal, URL-only navigation and status recover without requests.');
+ }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
