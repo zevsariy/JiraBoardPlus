@@ -101,9 +101,10 @@
     if(missing.length>150){warmMetadata(missing);return;}
     compact?.restoreFold();restoreCards();
     records=cards.map(observeCard);
+    const filtered=Object.values(filter).some(Boolean);
     let hidden=0,unknown=0,available=0;
     for(const row of records){
-      if(row.nativeVisible){available++;const result=C.matches(row,filter);if(!result.visible){row.card.setAttribute('data-jbp-view-hidden','');hidden++;}else if(result.unknown.length)unknown++;}
+      if(row.nativeVisible){available++;if(!filtered)continue;const result=C.matches(row,filter);if(!result.visible){row.card.setAttribute('data-jbp-view-hidden','');hidden++;}else if(result.unknown.length)unknown++;}
     }
     const compactColumns=compact?.apply(pool,state.compact,records)||[];
     compactControls(compactColumns);

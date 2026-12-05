@@ -34,10 +34,11 @@ async function syncContent(){
   const permitted=base&&await chrome.permissions.contains({origins:[new URL(base).origin+'/*']});
   await syncNativeRefresh(base,permitted);
   await syncJiraStyle(base,permitted);
+  await syncIssueUI(base,permitted);
   await syncComposer(base,permitted);
   await syncNativeDashboard(base,permitted);
   await JbpAttentionWorker.schedule(base).catch(console.error);
-  const matches=permitted?[base+'/secure/RapidBoard.jspa*',base+'/browse/*']:[];
+  const matches=permitted?[base+'/secure/RapidBoard.jspa*']:[];
   if(registered.length && JSON.stringify(registered[0].matches)===JSON.stringify(matches) && JSON.stringify(registered[0].js)===JSON.stringify(CONTENT_FILES))return;
   if(registered.length)await chrome.scripting.unregisterContentScripts({ids:['jbp-jira']});
   if(permitted)await chrome.scripting.registerContentScripts([{id:'jbp-jira',matches,js:CONTENT_FILES,runAt:'document_idle',persistAcrossSessions:true}]);
@@ -59,6 +60,14 @@ chrome.storage.onChanged.addListener((changes,area)=>{
     chrome.tabs.query({url:origin+'/*'}).then(tabs=>Promise.allSettled(tabs.filter(t=>isJiraPage(t.url,base)).map(t=>chrome.tabs.sendMessage(t.id,{type:'nativeDashboardChanged',key,revision:changes[key].newValue?.revision})))).catch(()=>{});
   }
 });
+// Individual issues need the shared visual theme, not board/report engines.
+async function syncIssueUI(base,permitted){
+  const id='jbp-issue-ui',matches=permitted?[base+'/browse/*']:[],js=['src/ui-theme.js','src/jira-theme.js'];
+  const old=await chrome.scripting.getRegisteredContentScripts({ids:[id]});
+  if(old.length&&JSON.stringify(old[0].matches)===JSON.stringify(matches)&&JSON.stringify(old[0].js)===JSON.stringify(js))return;
+  if(old.length)await chrome.scripting.unregisterContentScripts({ids:[id]});
+  if(permitted)await chrome.scripting.registerContentScripts([{id,matches,js,runAt:'document_idle',persistAcrossSessions:true}]);
+}
 async function syncComposer(base,permitted){
   const id='jbp-composer',matches=permitted?[base+'/*']:[],js=['src/runtime-messages.js','src/compact-panel.js','src/composer-core.js','src/composer-builder.js','src/composer.js','src/attention-content.js','src/quick-navigation-core.js','src/quick-navigation.js','src/issue-assistant-core.js','src/issue-assistant.js'];
   const old=await chrome.scripting.getRegisteredContentScripts({ids:[id]});

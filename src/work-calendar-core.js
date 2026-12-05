@@ -1,6 +1,7 @@
 /* Shared, pure working-time engine. No storage, network or automatic activation. */
 globalThis.JbpWorkCalendar=(()=>{
- const H=3600000,DAY=24*H,clockCache=new Map();
+ const H=3600000,DAY=24*H,clockCache=new Map(),validZones=new Set();
+ let platformZones;
  const date=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00Z'))&&new Date(s+'T00:00Z').toISOString().slice(0,10)===s;
  const defaults={workCalendarEnabled:false,workCalendarZone:'Europe/Moscow',workCalendarDays:'1,2,3,4,5',workCalendarStart:'00:00',workCalendarEnd:'24:00',workCalendarHolidays:'',workCalendarWorkingDates:'',workCalendarShortDates:''};
  const list=value=>String(value||'').split(/[\s,]+/).filter(Boolean);
@@ -10,7 +11,12 @@ globalThis.JbpWorkCalendar=(()=>{
  function calendar(input={}){
   const c={mode:input.mode||'elapsed',zone:input.zone||'UTC',days:input.days||[1,2,3,4,5],start:input.start||'09:00',end:input.end||'18:00',holidays:input.holidays||[],workingDates:input.workingDates||[],shortDates:input.shortDates||[]};
   if(!['elapsed','business'].includes(c.mode))throw Error('Выберите календарное или рабочее время.');
-  try{new Intl.DateTimeFormat('en',{timeZone:c.zone}).format();}catch{throw Error('Укажите часовой пояс, например Europe/Moscow.');}
+  if(!platformZones){try{platformZones=new Set(Intl.supportedValuesOf?.('timeZone')||[]);}catch{platformZones=new Set();}}
+  if(typeof c.zone!=='string'||!platformZones.has(c.zone)&&!validZones.has(c.zone)){
+   try{new Intl.DateTimeFormat('en',{timeZone:c.zone}).format();}catch{throw Error('Укажите часовой пояс, например Europe/Moscow.');}
+   // Timezone support is stable within this runtime; calendar values remain mutable.
+   if(typeof c.zone==='string'){if(validZones.size>=64)validZones.delete(validZones.values().next().value);validZones.add(c.zone);}
+  }
   if(!Array.isArray(c.days)||!c.days.length||c.days.some(d=>!Number.isInteger(d)||d<0||d>6))throw Error('Выберите рабочие дни.');
   c.days=[...new Set(c.days)];
   if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(c.start)||!(/^([01]\d|2[0-3]):[0-5]\d$/.test(c.end)||c.end==='24:00')||c.start>=c.end)throw Error('Начало рабочего дня должно быть раньше окончания. Ночные смены не поддерживаются.');

@@ -4,8 +4,12 @@ const {chromium}=require('playwright'),path=require('node:path'),assert=require(
  await page.route('**/*',r=>{assert.equal(r.request().resourceType(),'document');return r.fulfill({contentType:'text/html',body:'<meta name="ajs-remote-user" content="fixture"><div id="ghx-pool">'+Array.from({length:3000},(_,i)=>'<div class="ghx-issue" data-issue-key="D-'+(i+1)+'"><span class="ghx-summary">Task '+i+'</span></div>').join('')+'</div>'});});
  await page.goto('https://jira.example/secure/RapidBoard.jspa?rapidView=7&view=work');
  await page.evaluate(()=>{globalThis.chrome={runtime:{onMessage:{addListener(){}},sendMessage:async m=>({ok:true,data:m.type==='boardPrefsGet'?{visuals:true}:{version:1,revision:0,views:[],active:'',context:{enabled:false,fields:['status']}}})}};globalThis.reads=0;globalThis.firstYield=null;const q=Element.prototype.querySelector;Element.prototype.querySelector=function(s){if(this.matches('.ghx-issue')&&s==='.ghx-summary'){reads++;if(reads===1)setTimeout(()=>{firstYield=reads;if(globalThis.interruptWarmup)interruptWarmup();else document.querySelector('.ghx-summary').textContent='Changed during initialization';},0);}return q.call(this,s);};});
- for(const f of ['work-calendar-core','board-core','board-workspace-core','compact-board','board-workspace'])await page.addScriptTag({path:path.resolve('src',f+'.js')});
+ for(const f of ['work-calendar-core','board-core','board-workspace-core','compact-board','board-workspace']){
+  if(f==='board-workspace')await page.evaluate(()=>{globalThis.filterChecks=0;const matches=JbpBoardWorkspaceCore.matches;JbpBoardWorkspaceCore.matches=(...args)=>{filterChecks++;return matches(...args);};});
+  await page.addScriptTag({path:path.resolve('src',f+'.js')});
+ }
  await page.waitForFunction(()=>JbpBoardWorkspace.navigationData().length===3000&&JbpBoardWorkspace.navigationData()[0].title==='Changed during initialization');
+ assert.equal(await page.evaluate(()=>filterChecks),0,'Empty personal filters need no per-card matching');
  const first=await page.evaluate(()=>firstYield);console.log('Cards read before first pending task:',first);assert.ok(first<3000,'Large initial scan must yield before reading every card');
  // Pause initialization when the tab becomes hidden, then resume from current DOM.
  await page.evaluate(()=>{
