@@ -61,14 +61,14 @@ process.chdir(path.resolve(__dirname,'..'));
     await page.waitForTimeout(200);const noise=await metrics();
     const paint=await page.evaluate(()=>({fcp:performance.getEntriesByName('first-contentful-paint')[0]?.startTime,dcl:performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd}));
     let navigationMemory;
-    if(process.env.JBP_MEMORY&&enabled&&kind==='board'){
+    if(process.env.JBP_MEMORY&&kind==='board'){
      navigationMemory=[];
      for(let iteration=0;iteration<=(Number(process.env.JBP_MEMORY_ROUNDS)||10);iteration++){
-      if(iteration){const old=await page.locator('[data-jbp-workspace]').elementHandle();
+      if(iteration){const old=enabled&&!rich?await page.locator('[data-jbp-workspace]').elementHandle():null;
        await page.evaluate(({iteration,cards,rich})=>{const pool=document.createElement('div');pool.id='ghx-pool';pool.innerHTML=Array.from({length:cards},(_,i)=>'<div class="ghx-issue" data-issue-key="'+(rich?'D':'M')+'-'+(i+1)+'"><span class="ghx-summary">Task '+i+'</span></div>').join('');document.getElementById('ghx-pool').replaceWith(pool);if(!rich){history.pushState({},'','?rapidView='+(7+iteration)+'&view=work');dispatchEvent(new PopStateEvent('popstate'));}},{iteration,cards,rich});
-       if(!rich)await page.waitForFunction(node=>!node.isConnected,old);await old.dispose();
-       await page.waitForFunction(count=>document.querySelector('[data-jbp-workspace]')?.shadowRoot.querySelector('.count')?.textContent.includes('из '+count),cards);
-       if(rich)await page.waitForFunction(count=>document.querySelectorAll('[data-jbp-card]').length===count,cards);
+       if(old){await page.waitForFunction(node=>!node.isConnected,old);await old.dispose();}
+       if(enabled)await page.waitForFunction(count=>document.querySelector('[data-jbp-workspace]')?.shadowRoot.querySelector('.count')?.textContent.includes('из '+count),cards);
+       if(enabled&&rich)await page.waitForFunction(count=>document.querySelectorAll('[data-jbp-card]').length===count,cards);
        await page.waitForTimeout(100);
       }
       await session.send('HeapProfiler.collectGarbage');const current=await metrics();navigationMemory.push({iteration,nodes:current.Nodes,heapBytes:current.JSHeapUsedSize});
