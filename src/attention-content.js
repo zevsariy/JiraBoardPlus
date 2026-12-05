@@ -9,7 +9,44 @@
  mount(bar,'Личная очередь',()=>send({op:'open',observations:[...document.querySelectorAll(selector)].slice(0,100).map(c=>({key:c.dataset.issueKey,values:values(c)}))}));
  function issueKey(){return new URL(location.href).searchParams.get('selectedIssue')||location.pathname.match(/\/browse\/([A-Z][A-Z0-9_]*-\d+)/)?.[1];}
  mount(bar,'Закрепить открытую задачу',async status=>{const key=issueKey();if(!valid(key))throw Error('Откройте задачу или закрепите карточку.');await send({op:'pin',key,values:{}});status.textContent='В очереди';});
- function scan(){if(account()!==owner){bar.remove();document.querySelectorAll('[data-jbp-attention]').forEach(n=>n.remove());return;}document.querySelectorAll(selector).forEach(card=>{if(card.querySelector('[data-jbp-attention]')||!valid(card.dataset.issueKey))return;mount(card,'В очередь '+card.dataset.issueKey,async status=>{await send({op:'pin',key:card.dataset.issueKey,values:values(card)});status.textContent='Закреплено';});});}
+ const controlsQueue=new Set(),observed=new WeakSet();let controlsTimer,held=false;
+ const viewport=new IntersectionObserver(entries=>{
+  for(const entry of entries)if(entry.isIntersecting&&entry.target.isConnected)controlsQueue.add(entry.target);
+  scheduleControls();
+ },{rootMargin:'240px'});
+ function watchCard(card){if(observed.has(card)||card.querySelector('[data-jbp-attention]')||!valid(card.dataset.issueKey))return;observed.add(card);viewport.observe(card);}
+ function forgetCard(card){viewport.unobserve(card);observed.delete(card);controlsQueue.delete(card);}
+
+ function scheduleControls(){if(!controlsTimer&&controlsQueue.size&&!document.hidden&&!held)controlsTimer=setTimeout(drainControls,0);}
+ function drainControls(){
+  clearTimeout(controlsTimer);controlsTimer=null;
+  if(account()!==owner){scan();return;}
+  if(document.hidden||held)return;
+  const start=performance.now();let count=0;
+  while(controlsQueue.size&&count<50&&performance.now()-start<6){
+   const card=controlsQueue.values().next().value;controlsQueue.delete(card);count++;
+   if(!card.isConnected||card.querySelector('[data-jbp-attention]')||!valid(card.dataset.issueKey))continue;
+   forgetCard(card);mount(card,'В очередь '+card.dataset.issueKey,async status=>{await send({op:'pin',key:card.dataset.issueKey,values:values(card)});status.textContent='Закреплено';});
+  }
+  scheduleControls();
+ }
+ function scan(){
+  if(account()!==owner){clearTimeout(controlsTimer);controlsTimer=null;controlsQueue.clear();viewport.disconnect();bar.remove();document.querySelectorAll('[data-jbp-attention]').forEach(n=>n.remove());return;}
+  for(const card of controlsQueue)if(!card.isConnected)controlsQueue.delete(card);
+  document.querySelectorAll(selector).forEach(watchCard);
+  scheduleControls();
+ }
+ const hold=e=>{if(e.target.closest?.(selector))held=true;};
+ const release=()=>{held=false;scheduleControls();};
+ for(const type of ['pointerdown','mousedown','dragstart'])document.addEventListener(type,hold,true);
+ for(const type of ['pointerup','pointercancel','mouseup','dragend','drop'])document.addEventListener(type,release,true);
+ addEventListener('blur',release);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){scan();}});
+
  globalThis.JbpCompactPanel?.registerToolbar(bar);
- let pending=false;new MutationObserver(records=>{if(!pending&&records.some(r=>[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches?.(selector)||n.querySelector?.(selector))))){pending=true;requestAnimationFrame(()=>{pending=false;scan();});}}).observe(document.body,{childList:true,subtree:true});addEventListener('focus',scan);scan();
+ // Release observer targets removed by Jira; moved cards are discovered again below.
+ document.addEventListener('focusin',event=>{const card=event.target.closest?.(selector);if(card&&!card.querySelector('[data-jbp-attention]')){controlsQueue.add(card);drainControls();}});
+ let pending=false;new MutationObserver(records=>{
+  for(const record of records)for(const node of record.removedNodes)if(node.nodeType===1){if(node.matches(selector))forgetCard(node);node.querySelectorAll(selector).forEach(forgetCard);}
+  if(!pending&&records.some(r=>[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches?.(selector)||n.querySelector?.(selector))))){pending=true;requestAnimationFrame(()=>{pending=false;scan();});}}).observe(document.body,{childList:true,subtree:true});addEventListener('focus',scan);scan();
 })();

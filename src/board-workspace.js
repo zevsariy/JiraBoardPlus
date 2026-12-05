@@ -3,7 +3,7 @@
   const C = JbpBoardWorkspaceCore;
   const selector = '.ghx-issue[data-issue-key], .ghx-issue-compact[data-issue-key]';
   const pools = '#ghx-pool, #ghx-plan, #ghx-backlog';
-  const owned = '[data-jbp-panel-hub], [data-jbp-workspace], [data-jbp-context], [data-jbp-workspace-dialog], [data-jbp-card], [data-jbp-board], [data-jbp-tooltip]';
+  const owned = '[data-jbp-attention], [data-jbp-panel-hub], [data-jbp-workspace], [data-jbp-context], [data-jbp-workspace-dialog], [data-jbp-card], [data-jbp-board], [data-jbp-tooltip]';
   const context = document.querySelector('meta[name="ajs-context-path"]')?.content || '';
   if (context && !/^\/[\w/-]*$/.test(context)) return;
   let prefs = {...JbpBoard.defaults}, state = C.empty(), filter = C.filters(), records = [], routeKey = '', board = '', account = '';
@@ -29,7 +29,7 @@
   }
   function restoreCards() { document.querySelectorAll('[data-jbp-view-hidden]').forEach(n => n.removeAttribute('data-jbp-view-hidden')); }
   function close() { if (!modal) return; const m = modal; modal = null; m.dialog.close(); m.host.remove(); if (m.opener?.isConnected) m.opener.focus(); }
-  function cleanup() { contextGeneration++;compact?.clear();restoreCards(); document.querySelectorAll('[data-jbp-context]').forEach(n=>n.remove()); host?.remove(); host=root=null; close(); records=[]; }
+  function cleanup() { clearTimeout(warmTimer);warming=null;contextGeneration++;compact?.clear();restoreCards(); document.querySelectorAll('[data-jbp-context]').forEach(n=>n.remove()); host?.remove(); host=root=null; close(); records=[]; }
   function dialog(title, opener) {
     close(); const h = el('div'); h.dataset.jbpWorkspaceDialog=''; const r = shadow(h), d = el('dialog');
     const heading = el('h2',title); heading.id='title'; d.setAttribute('aria-labelledby','title'); d.append(heading); r.append(d); document.body.append(h);
@@ -40,7 +40,25 @@
   function known(fields, key, convert) { return Object.hasOwn(fields,key) ? convert(fields[key]) : undefined; }
   function name(value) { return value == null ? '' : typeof value === 'object' ? value.displayName ?? value.name ?? value.value ?? value.key ?? String(value.id ?? '') : String(value); }
   function domText(card, selectors) { const n = card.querySelector(selectors); return n ? n.textContent.trim() : undefined; }
-  let cardMetadata = new WeakMap();
+  let cardMetadata = new WeakMap(), warming=null, warmTimer;
+  function metadataReady(card) {
+    const previous=cardMetadata.get(card),key=card.dataset.issueKey;
+    return previous&&previous.key===key&&previous.entry===cached.get(key)&&previous.field===prefs.teamField;
+  }
+  function warmMetadata(cards) {
+    const job={pool,generation,cards,index:0};warming=job;
+    const step=()=>{
+      warmTimer=null;if(warming!==job)return;
+      if(job.pool!==pool||job.generation!==generation||!job.pool.isConnected||document.hidden||compact?.busy()||!prefs.visuals){warming=null;schedule();return;}
+      const start=performance.now();let count=0;
+      while(job.index<cards.length&&count<150&&performance.now()-start<6){
+        const card=cards[job.index++];if(card.isConnected&&job.pool.contains(card))observeCard(card);count++;
+      }
+      if(job.index<cards.length)warmTimer=setTimeout(step,0);
+      else{warming=null;drawCards();}
+    };
+    warmTimer=setTimeout(step,0);
+  }
   function observeCard(card) {
     const key = card.dataset.issueKey, entry = cached.get(key), f = entry?.controlIssue?.fields || {};
     const previous=cardMetadata.get(card);
@@ -77,8 +95,12 @@
   const compact = globalThis.JbpCompactBoard?.create(schedule);
   function drawCards() {
     if(!pool||document.hidden||compact?.busy())return;
+    if(warming)return;
+    const cards=[...pool.querySelectorAll(selector)].filter(n=>C.keyPattern.test(n.dataset.issueKey));
+    const missing=cards.filter(card=>!metadataReady(card));
+    if(missing.length>150){warmMetadata(missing);return;}
     compact?.restoreFold();restoreCards();
-    records=[...pool.querySelectorAll(selector)].filter(n=>C.keyPattern.test(n.dataset.issueKey)).map(observeCard);
+    records=cards.map(observeCard);
     let hidden=0,unknown=0,available=0;
     for(const row of records){
       if(row.nativeVisible){available++;const result=C.matches(row,filter);if(!result.visible){row.card.setAttribute('data-jbp-view-hidden','');hidden++;}else if(result.unknown.length)unknown++;}
@@ -215,6 +237,7 @@
     for(const change of changes){
       const target=change.target.nodeType===3?change.target.parentElement:change.target;
       if(target?.closest?.(owned))continue;
+      if(change.type==='childList'&&[...change.addedNodes,...change.removedNodes].every(n=>n.nodeType===1&&n.matches(owned)))continue;
       const card=target?.closest?.(selector);if(card)cardMetadata.delete(card);
     }
     if(location.href!==lastURL||currentAccount()!==account){lastURL=location.href;schedule();return;}

@@ -9,7 +9,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
   await page.goto('https://jira.example/secure/RapidBoard.jspa?rapidView=2&view=planning.nodetail');
   const original=await page.locator('.ghx-issue-compact').boundingBox();
   for(const file of ['attention-content.js'])await page.addScriptTag({content:fs.readFileSync(path.join(__dirname,'../src',file),'utf8')});
-  await page.waitForSelector('[data-jbp-attention]');assert.equal(await page.locator('[data-jbp-notes-button]').count(),0);
+  await page.getByRole('button',{name:'В очередь QA-1',exact:true}).waitFor();assert.equal(await page.locator('[data-jbp-notes-button]').count(),0);
   const boxes=()=>page.evaluate(()=>{const card=document.querySelector('.ghx-issue-compact'),box=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};};return {card:box(card),pin:box(testRoots.get(card.querySelector('[data-jbp-attention]')).querySelector('button')),summary:box(card.querySelector('.ghx-issue-content'))};});
   let b=await boxes();
   assert.ok(b.card.h-original.height<=40,'Personal actions must not add two full rows to every backlog issue');

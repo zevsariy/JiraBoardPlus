@@ -226,7 +226,7 @@
   const setControlRules=value=>{try{controlRules=globalThis.JbpControl?JbpControl.rules(value):[];refresh();}catch{controlRules=[];}};
   chrome.runtime.onMessage.addListener(m=>{if(m.type==='boardPrefsChanged')apply(m.prefs);if(m.type==='controlRulesChanged')setControlRules(m.rules);});
   if(globalThis.JbpControl)chrome.runtime.sendMessage({type:'controlRulesGet'}).then(r=>{if(r?.ok)setControlRules(r.data);}).catch(()=>{});chrome.runtime.sendMessage({type:'boardPrefsGet'}).then(r=>{if(r?.ok)apply(r.data);}).catch(()=>{});
-  const poolSelector='#ghx-pool, #ghx-plan, #ghx-backlog',ownedSelector='[data-jbp-panel-hub],[data-jbp-card],[data-jbp-board],[data-jbp-tooltip],[data-jbp-workspace],[data-jbp-context],[data-jbp-workspace-dialog]';
+  const poolSelector='#ghx-pool, #ghx-plan, #ghx-backlog',ownedSelector='[data-jbp-attention],[data-jbp-panel-hub],[data-jbp-card],[data-jbp-board],[data-jbp-tooltip],[data-jbp-workspace],[data-jbp-context],[data-jbp-workspace-dialog]';
   const containsPool=node=>node.nodeType===1&&(node.matches(poolSelector)||node.querySelector(poolSelector));
   new MutationObserver(records=>{
     if(document.hidden)return;
