@@ -116,7 +116,7 @@ const assert = require('node:assert/strict');
     await popup.getByRole('button',{name:'Сохранить подключение',exact:true}).click();
     await popup.waitForFunction(()=>document.getElementById('base-url').value==='https://jira.example.com/jira');
     const connection=await metricsTab.evaluate(()=>chrome.runtime.sendMessage({type:'connectionGet'}));
-    assert.deepEqual(connection.data,{baseUrl:'https://jira.example.com/jira',project:'DEMO'});
+    assert.deepEqual(connection.data,{baseUrl:'https://jira.example.com/jira',project:'DEMO',projects:['DEMO']});
     await page.waitForFunction(()=>document.getElementById('jira-url').getAttribute('href')==='https://jira.example.com/jira');
     const changed=await worker.evaluate(()=>chrome.storage.local.get('jbpReportsV1'));
     assert.equal(Object.keys(changed.jbpReportsV1.results).length,0);assert.equal(changed.jbpReportsV1.queries.length,1);

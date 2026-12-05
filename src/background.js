@@ -341,23 +341,23 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     const operation=async()=>{
       const state=await read();
       if(message.type==='connectionGet')return JbpConnection.from(state);
-      const baseUrl=JbpConnection.normalize(message.baseUrl), project=String(message.project||'').trim().toUpperCase();
-      if(project&&!/^(?:[A-Z][A-Z0-9_]*|[0-9]+)$/.test(project))throw new Error('Укажите ключ проекта (например DEMO) или его числовой ID.');
+      const {baseUrl,project,projects}=JbpConnection.update(state,message);
       if(!await chrome.permissions.contains({origins:[new URL(baseUrl).origin+'/*']}))throw new Error('Для этого адреса не предоставлен доступ расширению.');
-      if(baseUrl!==JbpConnection.from(state).baseUrl){
+      const serverChanged=baseUrl!==JbpConnection.from(state).baseUrl;
+      if(serverChanged){
         if(state.queries.length&&!message.confirmReset)throw new Error('Подтвердите смену сервера: результаты JQL и база сравнения будут очищены.');
         state.results={};state.jobs={};state.fieldNames={};
         for(const q of state.queries){q.nextRun=Date.now()+q.minutes*60000;q.lastError='';}
       }
-      state.baseUrl=baseUrl;state.context=new URL(baseUrl).pathname.replace(/\/$/,'');state.project=project;
-      await broadcastPrefs({visuals:false},JbpConnection.from(await read()).baseUrl);
-      await write(state);await syncContent();await broadcastPrefs({...JbpBoard.defaults,...(await chrome.storage.local.get('jbpBoardPrefs')).jbpBoardPrefs});return JbpConnection.from(state);
+      state.baseUrl=baseUrl;state.context=new URL(baseUrl).pathname.replace(/\/$/,'');state.project=project;state.projects=projects;
+      if(serverChanged)await broadcastPrefs({visuals:false},JbpConnection.from(await read()).baseUrl);
+      await write(state);if(serverChanged){await syncContent();await broadcastPrefs({...JbpBoard.defaults,...(await chrome.storage.local.get('jbpBoardPrefs')).jbpBoardPrefs});}return JbpConnection.from(state);
     };
     (message.type==='connectionGet'?operation():serial(operation)).then(data=>reply({ok:true,data}),error=>reply({ok:false,error:error.message}));return true;
   }
   if(sender.id===chrome.runtime.id && message.type==='onboardingSave' && sender.url?.split(/[?#]/)[0]===chrome.runtime.getURL('onboarding.html')){
     serial(async()=>{
-      const state=await read(),baseUrl=JbpConnection.normalize(message.baseUrl),project=String(message.project||'').trim().toUpperCase();
+      const state=await read(),{baseUrl,project,projects}=JbpConnection.update(state,message);
       if(!/^(?:[A-Z][A-Z0-9_]*|[0-9]+)$/.test(project))throw new Error('Укажите ключ проекта или его числовой ID.');
       if(!await chrome.permissions.contains({origins:[new URL(baseUrl).origin+'/*']}))throw new Error('Доступ к адресу Jira не предоставлен.');
       const stored=(await chrome.storage.local.get('jbpBoardPrefs')).jbpBoardPrefs||{};
@@ -369,7 +369,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         state.results={};state.jobs={};state.fieldNames={};
         for(const q of state.queries){q.nextRun=Date.now()+q.minutes*60000;q.lastError='';}
       }
-      state.baseUrl=baseUrl;state.context=new URL(baseUrl).pathname.replace(/\/$/,'');state.project=project;
+      state.baseUrl=baseUrl;state.context=new URL(baseUrl).pathname.replace(/\/$/,'');state.project=project;state.projects=projects;
       await broadcastPrefs({visuals:false},JbpConnection.from(await read()).baseUrl);
       await chrome.storage.local.set({[STORE]:state,jbpBoardPrefs:prefs,jbpOnboarding:{version:1,completedAt:Date.now()},jbpOnboardingDraft:null});
       await syncContent();await broadcastPrefs(prefs);
@@ -403,8 +403,8 @@ async function embeddedMessage(message,sender){
  if(message.type==='embeddedTools'){const cmd=message.command;if(!['rulesGet','rulesSet','metricsProfile','export','backupExport','validate','import'].includes(cmd?.op))throw Error('Недопустимая операция.');if(cmd.baseUrl&&JbpConnection.normalize(cmd.baseUrl)!==connection.baseUrl)throw Error('Другой сервер Jira.');return serial(()=>toolsCommand(cmd));}
  if(message.type==='embeddedPrefs')return serial(async()=>{if(message.patch&&Object.keys(message.prefs||{}).some(k=>!Object.hasOwn(JbpBoard.defaults,k)))throw Error('Неизвестный параметр настроек.');const prefs=JbpBoard.validate(message.patch?{...(await chrome.storage.local.get('jbpBoardPrefs')).jbpBoardPrefs,...message.prefs}:message.prefs);await chrome.storage.local.set({jbpBoardPrefs:prefs});await broadcastPrefs(prefs);return prefs;});
  if(message.type==='embeddedRoadmapStore'){
-  const prefix='jbpRoadmap:'+encodeURIComponent(connection.baseUrl)+':'+connection.project;
-  const allowed=k=>typeof k==='string'&&(k===prefix||k.startsWith(prefix+':'))&&k.length<1000;
+  const prefixes=connection.projects.map(project=>'jbpRoadmap:'+encodeURIComponent(connection.baseUrl)+':'+project);
+  const allowed=k=>typeof k==='string'&&k.length<1000&&prefixes.some(prefix=>k===prefix||k.startsWith(prefix+':'));
   if(message.op==='get'){if(message.keys===null){const all=await chrome.storage.local.get(null);return Object.fromEntries(Object.entries(all).filter(([k])=>allowed(k)));}const keys=Array.isArray(message.keys)?message.keys:[message.keys];if(!keys.every(k=>allowed(k)||k==='jbpBoardPrefs'))throw Error('Недопустимый раздел хранилища.');return chrome.storage.local.get(keys);}
   if(message.op==='set'){if(!message.values||typeof message.values!=='object'||Array.isArray(message.values)||!Object.keys(message.values).every(allowed)||JSON.stringify(message.values).length>25000000)throw Error('Некорректные данные роадмэпа.');await chrome.storage.local.set(message.values);return true;}
   if(message.op==='remove'&&allowed(message.key)){await chrome.storage.local.remove(message.key);return true;}throw Error('Недопустимая операция хранилища.');
@@ -426,7 +426,7 @@ async function embeddedMessage(message,sender){
  if(section==='roadmap')modules=[...common,['JbpRoadmap','src/roadmap-core.js'],['JbpRoadmap.Client','src/roadmap-client.js'],['JbpRoadmap.draw','src/roadmap-view.js'],['marked','src/vendor/marked.umd.js'],['JbpMarkdown','src/ai-markdown.js'],['JbpAIUI','src/ai-ui.js'],['cytoscape','src/vendor/cytoscape.min.js'],['JbpRoadmap.createGraph','src/roadmap-graph.js'],['JbpRoadmapMount','src/roadmap.js']];
  if(section==='tools')modules=[...common,['JbpReports','src/reports-core.js'],['JbpTools','src/tools-core.js'],['JbpTools.Client','src/tools-client.js'],['JbpToolsSelection','src/tools-selection.js'],['JbpToolsMount','src/tools.js']];
  if(section==='settings')modules=[...common,['JbpConnection','src/connection.js'],['JbpSettingsCenter','src/settings-center.js'],['JbpFormsMount','src/ui-forms.js'],['JbpSettingsMount','src/settings.js']];
- modules.unshift(['JbpNetwork','src/network-client.js']);
+ modules.unshift(['JbpNetwork','src/network-client.js'],['JbpConnection','src/connection.js']);
  for(const [name,file] of modules){const [r]=await chrome.scripting.executeScript({target:{tabId:sender.tab.id},func:path=>{let v=globalThis;for(const part of path.split('.'))v=v?.[part];return !!v;},args:[name]});if(!r?.result)await chrome.scripting.executeScript({target:{tabId:sender.tab.id},files:[file]});}
  const html=await (await (globalThis.JbpNetwork?.fetch || fetch)(chrome.runtime.getURL(section+'.html'))).text();const css=await Promise.all(['report','brand',...({help:['guide'],roadmap:['roadmap'],tools:['tools'],settings:['settings']}[section]||['dashboard']),'ui-tokens','ui-pages',...(section==='settings'?['settings-center']:[]),'ui-jira'].map(async n=>(await (globalThis.JbpNetwork?.fetch || fetch)(chrome.runtime.getURL('src/'+n+'.css'))).text()));return {html,css:css.join('\n')};
 }

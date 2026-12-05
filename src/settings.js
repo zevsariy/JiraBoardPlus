@@ -27,9 +27,9 @@ globalThis.JbpSettingsMount=function(document,chrome=globalThis.chrome,window=gl
   dependency('sprint-settings','sprintTools','Дополнительные возможности сохраняются, но работают только при включённых инструментах Sprint Report.');
   $('settings').addEventListener('input',changed);$('settings').addEventListener('change',changed);
   cancel.onclick=()=>{if(!baseline)return;for(const key of center?.keys()||Object.keys(B.defaults)){if(typeof B.defaults[key]==='boolean')$(key).checked=baseline[key];else $(key).value=baseline[key];}if((center?.keys()||Object.keys(B.defaults)).includes('teamField')){if(teamFields.some(f=>f.id===baseline.teamField))teamPicker.select(baseline.teamField);else $('team-field-name').value=baseline.teamField;}refreshControls();$('settings').querySelectorAll('[aria-invalid]').forEach(n=>{n.removeAttribute('aria-invalid');if(n.getAttribute('aria-describedby')==='settings-field-error')n.removeAttribute('aria-describedby');});document.querySelectorAll('.settings-inline-error').forEach(n=>n.remove());status('Изменения раздела отменены.');changed();};
-  const connectionDirty=()=>connection&&($('base-url').value!==connection.baseUrl||$('project-key').value!==(connection.project||''));
+  const connectionDirty=()=>connection&&($('base-url').value!==connection.baseUrl||$('project-key').value!==JbpConnection.from(connection).projects.join(', '));
   const beforeUnload=e=>{if(dirtyKeys().length||connectionDirty()){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',beforeUnload);
-  const connectionCancel=document.createElement('button');connectionCancel.type='button';connectionCancel.id='cancel-connection';connectionCancel.textContent='Отменить изменения';$('connection-form').append(connectionCancel);connectionCancel.onclick=()=>{if(connection){$('base-url').value=connection.baseUrl;$('project-key').value=connection.project||'';connectionStatus('Изменения подключения отменены.');}};
+  const connectionCancel=document.createElement('button');connectionCancel.type='button';connectionCancel.id='cancel-connection';connectionCancel.textContent='Отменить изменения';$('connection-form').append(connectionCancel);connectionCancel.onclick=()=>{if(connection){$('base-url').value=connection.baseUrl;$('project-key').value=JbpConnection.from(connection).projects.join(', ');connectionStatus('Изменения подключения отменены.');}};
   const teamLabel=f=>`${f.name} · ${f.id}`;
   const teamPicker=JbpSearchPicker($('team-field-picker'),{onSelect:f=>{$('teamField').value=f.id;changed();},onClear:()=>{$('teamField').value='';changed();}});
   function resolveTeam(){
@@ -80,17 +80,16 @@ globalThis.JbpSettingsMount=function(document,chrome=globalThis.chrome,window=gl
   const connectionStatus=(text,error=false)=>{const box=$('connection-status');box.hidden=!text;box.querySelector('span').textContent=text;box.className=error?'error':'';};
   $('connection-status').querySelector('button').onclick=()=>connectionStatus('');
   async function connectionSend(type,body={}){const r=await chrome.runtime.sendMessage({type,...body});if(!r?.ok)throw new Error(r?.error||'Служба недоступна');return r.data;}
-  connectionSend('connectionGet').then(value=>{connection=value;$('base-url').value=value.baseUrl;$('project-key').value=value.project;$('save-connection').disabled=!!options.embedded;if(teamReady&&connection.baseUrl)loadTeamFields();}).catch(e=>connectionStatus(e.message,true));
+  connectionSend('connectionGet').then(value=>{connection=value;$('base-url').value=value.baseUrl;$('project-key').value=JbpConnection.from(value).projects.join(', ');$('save-connection').disabled=!!options.embedded;if(teamReady&&connection.baseUrl)loadTeamFields();}).catch(e=>connectionStatus(e.message,true));
   $('connection-form').onsubmit=async event=>{
     event.preventDefault();const submit=event.submitter;submit.disabled=true;
     try{
-      const baseUrl=JbpConnection.normalize($('base-url').value),project=$('project-key').value.trim();
-      if(project&&!/^(?:[a-z][a-z0-9_]*|[0-9]+)$/i.test(project))throw new Error('Укажите ключ проекта или его числовой ID.');
-      const changed=!!connection?.baseUrl&&baseUrl!==connection.baseUrl;
+      const baseUrl=JbpConnection.normalize($('base-url').value),projects=JbpConnection.projects($('project-key').value),project=projects[0]||'';
+      const baseChanged=baseUrl!==connection?.baseUrl,changed=!!connection?.baseUrl&&baseChanged;
       if(changed&&!confirm('Сменить адрес Jira? Сохранённые результаты JQL и база сравнения будут очищены. Сами запросы сохранятся.'))return;
       if(!await chrome.permissions.request({origins:[new URL(baseUrl).origin+'/*']}))throw new Error('Доступ к выбранному адресу не предоставлен. Настройки не изменены.');
-      connection=await connectionSend('connectionSet',{baseUrl,project,confirmReset:!!changed});
-      loadTeamFields();$('base-url').value=connection.baseUrl;$('project-key').value=connection.project;connectionStatus('Сохранено. Списки на странице метрик обновятся автоматически.');
+      connection=await connectionSend('connectionSet',{baseUrl,project,projects,confirmReset:!!changed});
+      if(baseChanged)loadTeamFields();$('base-url').value=connection.baseUrl;$('project-key').value=JbpConnection.from(connection).projects.join(', ');connectionStatus('Сохранено. Проект можно переключить в метриках, инструментах и роадмэпе.');
     }catch(e){connectionStatus(e.message,true);}finally{submit.disabled=false;}
   };
   $('report').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('report.html') });

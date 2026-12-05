@@ -97,3 +97,11 @@ test('working dates restore but external calendar consent cannot be imported',()
  const f=fixture();const parsed=f.c.JbpRestore.rows({jbpBoardPrefs:{workCalendarEnabled:true,workCalendarZone:'UTC',workCalendarDays:'1,2,3,4,5',workCalendarHolidays:'2026-01-01',workCalendarWorkingDates:'2026-11-28'},jbpHolidayConsent:{allowed:true,revision:'foreign'},jbpHolidayCache:{2026:{}}},root);
  assert.equal(parsed.rows.length,1);assert.equal(parsed.rows[0].value.workCalendarEnabled,true);assert.equal(parsed.rows[0].value.workCalendarWorkingDates,'2026-11-28');assert.ok(parsed.ignored.includes('jbpHolidayConsent'));assert.ok(parsed.ignored.includes('jbpHolidayCache'));assert.equal(f.state.jbpHolidayConsent,undefined);
 });
+
+test('project list round trips, legacy archives keep other projects without resetting results',async()=>{
+ const f=fixture();f.state.jbpReportsV1.projects=['DEMO','SUPPORT'];const before=structuredClone(f.state.jbpReportsV1);
+ const exported=await f.call('export');assert.deepEqual(structuredClone(exported.data.jbpReportsV1.projects),['DEMO','SUPPORT']);
+ const plan=await f.call('inspect',{archive:f.archive({jbpReportsV1:{baseUrl:root,project:'DEMO',projects:['DEMO','THIRD']}})});
+ await f.call('apply',{token:plan.token,selected:['connection']});assert.deepEqual(structuredClone(f.state.jbpReportsV1.projects),['DEMO','THIRD']);assert.deepEqual(f.state.jbpReportsV1.results,before.results);
+ const legacy=await f.call('inspect',{archive:f.archive({jbpReportsV1:{baseUrl:root,project:'THIRD'}})});await f.call('apply',{token:legacy.token,selected:['connection']});assert.deepEqual(structuredClone(f.state.jbpReportsV1.projects),['DEMO','THIRD']);
+});

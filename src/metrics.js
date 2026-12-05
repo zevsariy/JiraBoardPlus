@@ -42,13 +42,15 @@ globalThis.JbpMetricsMount = function(document, options={}) {
   }
   $('metrics-mode').onchange=()=>{if(board)selectBoard(board,true);};
   $('retry-list').onclick=()=>retry?.();
+  const projectPicker=JbpConnection.picker(document,$('connection-info'),project=>{connection={...connection,project};initialBoard=null;connectionLabel();loadBoards();});
+  function connectionLabel(){$('connection-info').textContent=`Jira: ${connection.baseUrl} · Проект: ${connection.project||'не задан'}`;}
   async function settings(){
-    try{const res=await chrome.runtime.sendMessage({type:options.embedded?'embeddedConnection':'connectionGet'});if(!res?.ok)throw new Error(res?.error||'Настройки недоступны');const next=res.data;if(disposed)return;if(connection&&connection.baseUrl===next.baseUrl&&connection.project===next.project)return;
-      connection=next;if(!connection.baseUrl){message('Укажите адрес Jira в настройках или мастере.');boardPicker.set([],'Сначала настройте Jira');return;}client=new JbpSprint.Client('',connection.baseUrl);$('connection-info').textContent=`Jira: ${connection.baseUrl} · Проект: ${connection.project||'не задан'}`;await loadBoards();
+    try{const res=await chrome.runtime.sendMessage({type:options.embedded?'embeddedConnection':'connectionGet'});if(!res?.ok)throw new Error(res?.error||'Настройки недоступны');const next=JbpConnection.selection(res.data,connection);if(disposed)return;projectPicker.update(next);if(connection&&connection.baseUrl===next.baseUrl&&connection.project===next.project){connection=next;return;}
+      connection=next;if(!connection.baseUrl){message('Укажите адрес Jira в настройках или мастере.');boardPicker.set([],'Сначала настройте Jira');return;}client=new JbpSprint.Client('',connection.baseUrl);connectionLabel();await loadBoards();
     }catch(e){failure(e,settings);}
   }
   const changed=(changes,area)=>{if(area==='local'&&changes.jbpReportsV1)settings();};chrome.storage.onChanged.addListener(changed);
   settings();
-  return ()=>{disposed=true;revision++;boardRevision++;boardsAbort?.abort();sprintsAbort?.abort();dispose?.();dashboardDispose?.();chrome.storage.onChanged.removeListener(changed);};
+  return ()=>{projectPicker.remove();disposed=true;revision++;boardRevision++;boardsAbort?.abort();sprintsAbort?.abort();dispose?.();dashboardDispose?.();chrome.storage.onChanged.removeListener(changed);};
 };
 if(!globalThis.jbpShellInstalled)JbpMetricsMount(document);

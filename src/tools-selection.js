@@ -40,11 +40,12 @@ globalThis.JbpToolsSelection = ({onChange,onHistoryChange,message,document=globa
  }
  $('retry-scope').onclick=()=>{if(board)selectBoard(board);};$('source').onchange=scope;$('refineColumn').onchange=changed;
  $('mode').addEventListener('change',()=>{$('spFieldLabel').hidden=$('mode').value!=='points';changed();});
- async function load(){
+ const projectPicker=JbpConnection.picker(document,$('connection-info'),project=>{connection={...connection,project};load(true);});
+ async function load(keepSelection=false){
   boardsAbort?.abort();boardsAbort=new AbortController();const seq=++revision;board=null;historyBoard=null;clearScope();onHistoryChange();scope();
   boardPicker.set([],'Загрузка досок…');historyPicker.set([],'Загрузка досок…');$('retry-boards').hidden=true;
   try{
-   const result=await chrome.runtime.sendMessage({type:'connectionGet'});if(seq!==revision)return;if(!result?.ok)throw new Error(result?.error||'Настройки недоступны');connection=result.data;
+   if(!keepSelection){const result=await chrome.runtime.sendMessage({type:'connectionGet'});if(seq!==revision)return;if(!result?.ok)throw new Error(result?.error||'Настройки недоступны');connection=JbpConnection.selection(result.data,connection);}projectPicker.update(connection);
    $('connection-info').textContent=`Jira: ${connection.baseUrl} · Проект: ${connection.project||'не задан'}. Изменить: Настройки → Подключение к Jira и проект.`;
    if(!connection.baseUrl||!connection.project){boardPicker.set([],'Укажите проект в настройках расширения');historyPicker.set([],'Укажите проект в настройках расширения');$('boards-status').textContent='Проект не задан. Список досок не запрашивался.';scope();return;}
    const values=await client().boards(connection.project,boardsAbort.signal);if(seq!==revision)return;
@@ -52,8 +53,8 @@ globalThis.JbpToolsSelection = ({onChange,onHistoryChange,message,document=globa
    boardPicker.set(items,items.length?'Выберите доску или введите часть названия':'Доступных досок нет');const scrum=items.filter(b=>b.type==='scrum');historyPicker.set(scrum,scrum.length?'Выберите Scrum-доску':'Scrum-досок нет');$('boards-status').textContent=`Досок проекта: ${items.length}`;scope();
   }catch(e){if(seq!==revision)return;boardPicker.set([],'Список досок недоступен');historyPicker.set([],'Список досок недоступен');$('retry-boards').hidden=false;$('boards-status').textContent='';message(e.message,true);}
  }
- $('retry-boards').onclick=load;
- chrome.storage?.onChanged?.addListener((changes,area)=>{if(area!=='local'||!changes.jbpReportsV1)return;const next=changes.jbpReportsV1.newValue;if(!next||!connection||(next.project||'')!==connection.project||(next.baseUrl||JbpSprint.origin+(next.context||''))!==connection.baseUrl)load();});
+ $('retry-boards').onclick=()=>load(true);
+ chrome.storage?.onChanged?.addListener((changes,area)=>{if(area!=='local'||!changes.jbpReportsV1)return;const next=JbpConnection.selection(changes.jbpReportsV1.newValue||{},connection);projectPicker.update(next);if(!connection||next.project!==connection.project||next.baseUrl!==connection.baseUrl)load();else connection=next;});
  load();
- return {dispose(){revision++;scopeRevision++;boardsAbort?.abort();scopeAbort?.abort();},refresh:changed,get(){if(!connection)throw new Error('Настройки подключения ещё не загружены.');return {baseUrl:connection.baseUrl,board:board?String(board.id):'',source:$('source').value,sprint:sprint?.id,columnIndex:$('refineColumn').value||null};},history(){if(!connection||!historyBoard)throw new Error('Выберите Scrum-доску из списка.');return {baseUrl:connection.baseUrl,board:String(historyBoard.id)};}};
+ return {dispose(){projectPicker.remove();revision++;scopeRevision++;boardsAbort?.abort();scopeAbort?.abort();},refresh:changed,get(){if(!connection)throw new Error('Настройки подключения ещё не загружены.');return {baseUrl:connection.baseUrl,board:board?String(board.id):'',source:$('source').value,sprint:sprint?.id,columnIndex:$('refineColumn').value||null};},history(){if(!connection||!historyBoard)throw new Error('Выберите Scrum-доску из списка.');return {baseUrl:connection.baseUrl,board:String(historyBoard.id)};}};
 };
