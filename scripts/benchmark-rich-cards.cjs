@@ -37,7 +37,13 @@ process.chdir(path.resolve(__dirname,'..'));
     return {cold,warm,tags:pool.querySelectorAll('[data-jbp-card]').length,text:pool.querySelector('[data-jbp-card]').shadowRoot.textContent};
    };\n`+marker);
    await page.addScriptTag({content:source});
+   if(process.env.JBP_PROFILE){await session.send('Profiler.enable');await session.send('Profiler.start');}
    assert.deepEqual(errors,[]);const result=await page.evaluate(()=>richProbe());
+   if(process.env.JBP_PROFILE){
+    const {profile}=await session.send('Profiler.stop'),byId=new Map(profile.nodes.map(n=>[n.id,n.callFrame])),totals=new Map();
+    (profile.samples||[]).forEach((id,i)=>{const f=byId.get(id),key=f.functionName||'(anonymous)';totals.set(key,(totals.get(key)||0)+(profile.timeDeltas[i]||0));});
+    console.log(JSON.stringify({count,profileSelfMs:[...totals].sort((a,b)=>b[1]-a[1]).slice(0,15).map(([name,us])=>({name,ms:us/1000}))}));
+   }
    assert.equal(result.tags,count);assert.match(result.text,/ПРОСРОЧЕНА|Просрочена|Просрочено/i);assert.deepEqual(errors,[]);
    if(process.env.JBP_RICH_REGRESSION)assert.ok(result.warm.every(r=>r.calendarValidations<=count+1),'Shared calendar must be prepared once per draw');
    assert.doesNotMatch(result.text,/\u0412\u0440\u0435\u043c\u044f: \?/);delete result.text;console.log(JSON.stringify({count,cpuRate:Number(process.env.JBP_CPU_RATE||1),...result}));
