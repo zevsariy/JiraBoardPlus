@@ -6,7 +6,7 @@
   const rule=(selectors,css)=>selectors.split(',').map(s=>'html[data-jbp-jira-style] '+s.trim()).join(',')+'{'+css+'}';
   function apply(id){
     if(!document.documentElement){document.addEventListener('DOMContentLoaded',()=>apply(id),{once:true});return;}
-    const p=JbpBoard.jiraStyles.find(p=>p.id===id);
+    const p=JbpJiraPalettes.find(p=>p.id===id);
     sheet?.remove();sheet=null;
     document.documentElement.removeAttribute('data-jbp-jira-style');
     if(!p?.bg)return;

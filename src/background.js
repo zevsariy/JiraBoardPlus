@@ -76,11 +76,11 @@ async function syncComposer(base,permitted){
   if(permitted)await chrome.scripting.registerContentScripts([{id,matches,js,runAt:'document_idle',persistAcrossSessions:true}]);
 }
 async function syncJiraStyle(base,permitted){
-  const id='jbp-jira-style',matches=permitted?[base+'/*']:[];
+  const id='jbp-jira-style',matches=permitted?[base+'/*']:[],js=['src/jira-palettes.js','src/jira-style.js'];
   const old=await chrome.scripting.getRegisteredContentScripts({ids:[id]});
-  if(old.length&&JSON.stringify(old[0].matches)===JSON.stringify(matches))return;
+  if(old.length&&JSON.stringify(old[0].matches)===JSON.stringify(matches)&&JSON.stringify(old[0].js)===JSON.stringify(js))return;
   if(old.length)await chrome.scripting.unregisterContentScripts({ids:[id]});
-  if(permitted)await chrome.scripting.registerContentScripts([{id,matches,js:['src/work-calendar-core.js','src/board-core.js','src/jira-style.js'],runAt:'document_start',persistAcrossSessions:true}]);
+  if(permitted)await chrome.scripting.registerContentScripts([{id,matches,js,runAt:'document_start',persistAcrossSessions:true}]);
 }
 async function syncNativeRefresh(base,permitted){
   const id='jbp-native-refresh',matches=permitted?[base+'/secure/RapidBoard.jspa*']:[];

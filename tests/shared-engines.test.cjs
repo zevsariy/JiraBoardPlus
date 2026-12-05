@@ -13,3 +13,11 @@ test('shared Jira engines retain exports and formatter cache across registration
  assert.equal(JSON.stringify(context.JbpBoard.validate({})),JSON.stringify(prefs));
  assert.throws(()=>context.JbpWorkCalendar.fromPrefs({workCalendarDays:'9'}));
 });
+
+test('standalone Jira palette matches settings without initializing board or calendar',()=>{
+ const full=vm.createContext({}),light=vm.createContext({});
+ for(const name of ['work-calendar-core','board-core'])vm.runInContext(fs.readFileSync(require.resolve('../src/'+name+'.js'),'utf8'),full);
+ vm.runInContext(fs.readFileSync(require.resolve('../src/jira-palettes.js'),'utf8'),light);
+ assert.equal(JSON.stringify(light.JbpJiraPalettes),JSON.stringify(full.JbpBoard.jiraStyles),'Run node scripts/build-jira-palettes.cjs after changing palettes');
+ assert.equal(light.JbpBoard,undefined);assert.equal(light.JbpWorkCalendar,undefined);
+});
