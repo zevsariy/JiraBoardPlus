@@ -1,0 +1,39 @@
+// Offline CPU probe: seed the existing cache, never fetch Jira data.
+const {chromium}=require('playwright');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+process.chdir(path.resolve(__dirname,'..'));
+(async()=>{
+ const browser=await chromium.launch({channel:process.env.JBP_TEST_CHANNEL||'chromium',headless:true});
+ try{
+  for(const count of [100,300]){
+   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+   await page.route('**/*',r=>{assert.equal(r.request().resourceType(),'document');return r.fulfill({contentType:'text/html',body:'<div id="ghx-pool"></div>'});});
+   await page.goto('https://jira.example/secure/RapidBoard.jspa?rapidView=1');
+   const session=await page.context().newCDPSession(page);
+   await session.send('Emulation.setCPUThrottlingRate',{rate:Number(process.env.JBP_CPU_RATE||1)});
+   await page.evaluate(n=>{
+    globalThis.chrome={runtime:{sendMessage:async()=>({ok:false}),onMessage:{addListener(){}}}};
+    globalThis.fetch=()=>{throw Error('Unexpected data request');};
+    document.querySelector('#ghx-pool').innerHTML=Array.from({length:n},(_,i)=>`<div class="ghx-issue" data-issue-key="D-${i+1}">Task ${i+1}</div>`).join('');
+   },count);
+   for(const name of ['work-calendar-core','board-core','control-core'])await page.addScriptTag({path:`src/${name}.js`});
+   let source=fs.readFileSync('src/active-board.js','utf8');
+   const marker='  new MutationObserver';assert.ok(source.includes(marker));
+   source=source.replace(marker,`globalThis.richProbe=()=>{
+    prefs=B.validate({visuals:true,daily:true,age:true,source:'jira',scope:false,summary:false,nativeRefreshMode:'manual',nativeRefreshPauseHidden:false});
+    current='1';const at=Date.now(),config=fetchKey(prefs);
+    rows=new Map(Array.from(document.querySelectorAll('.ghx-issue'),card=>{const key=card.dataset.issueKey;return [key,{at,config,controlIssue:{key,fields:{created:'2026-01-01T00:00:00Z',updated:'2026-01-01T00:00:00Z',duedate:'2020-01-01',status:{id:'1',name:'Doing'},issuetype:{name:'Task'},assignee:null,issuelinks:[]},changelog:{startAt:0,total:20,histories:Array.from({length:20},(_,j)=>({created:new Date(Date.UTC(2026,0,j+2)).toISOString(),items:[{field:'status',from:j%2?'2':'1',to:j%2?'1':'2',fromString:j%2?'Test':'Doing',toString:j%2?'Doing':'Test'}]}))}}}];}));
+    const pool=cardPool(),original=JbpWorkCalendar.fromPrefs;let calls=0;
+    JbpWorkCalendar.fromPrefs=(...args)=>{calls++;return original(...args);};
+    const run=()=>{calls=0;const start=performance.now();draw(pool);return {ms:performance.now()-start,calendarValidations:calls};};
+    const cold=run(),warm=Array.from({length:5},run);JbpWorkCalendar.fromPrefs=original;
+    return {cold,warm,tags:pool.querySelectorAll('[data-jbp-card]').length,text:pool.querySelector('[data-jbp-card]').shadowRoot.textContent};
+   };\n`+marker);
+   await page.addScriptTag({content:source});
+   assert.deepEqual(errors,[]);const result=await page.evaluate(()=>richProbe());
+   assert.equal(result.tags,count);assert.match(result.text,/ПРОСРОЧЕНА|Просрочена|Просрочено/i);assert.deepEqual(errors,[]);
+   assert.doesNotMatch(result.text,/�����: \?/);delete result.text;console.log(JSON.stringify({count,cpuRate:Number(process.env.JBP_CPU_RATE||1),...result}));
+   await page.close();
+  }
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
