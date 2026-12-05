@@ -18,6 +18,11 @@ process.chdir(path.resolve(__dirname,'..'));
    },count);
    for(const name of ['work-calendar-core','board-core','control-core'])await page.addScriptTag({path:`src/${name}.js`});
    let source=fs.readFileSync('src/active-board.js','utf8').replace(/\r\n/g,'\n');
+   if(process.env.JBP_PROFILE){
+    source=source.replaceAll('new Date(data.at).toLocaleString()', `(globalThis.richStamp??=(at=>{const start=performance.now();try{return new Date(at).toLocaleString();}finally{const ms=performance.now()-start;globalThis.richDate??={maxMs:0,totalMs:0};richDate.maxMs=Math.max(richDate.maxMs,ms);richDate.totalMs+=ms;}}))(data.at)`);
+    source=source.replace('const renderCard=card=>{', 'const renderCard=card=>{let segmentStart=performance.now();const mark=name=>{const ms=performance.now()-segmentStart;globalThis.richSegments??={};const row=richSegments[name]??={maxMs:0,totalMs:0};row.maxMs=Math.max(row.maxMs,ms);row.totalMs+=ms;segmentStart=performance.now();};');
+    for(const [needle,name] of [['      const signals=risks.get(key)', 'age'],['      const old=card.querySelector', 'tags'],["      const host=document.createElement('div');host.dataset.jbpCard",'signature'],['      for(const tag of tags){','host'],['      card.append(host);','buttons']])source=source.replace(needle,`      mark('${name}');\n`+needle);
+   }
    const marker='  new MutationObserver';assert.ok(source.includes(marker));
    source=source.replace('const step=()=>{', 'const step=()=>{globalThis.richSlices??=[];const sliceStart=performance.now();try{');
    // Record actual callback CPU, excluding timer waits and browser idle periods.
@@ -58,13 +63,20 @@ process.chdir(path.resolve(__dirname,'..'));
     return {cold,warm,tags:pool.querySelectorAll('[data-jbp-card]').length,text:pool.querySelector('[data-jbp-card]').shadowRoot.textContent};
    };\n`+marker);
    await page.addScriptTag({content:source});
+   if(process.env.JBP_PROFILE)await page.evaluate(()=>{
+    globalThis.richCalls={};
+    for(const [object,method] of [[JbpBoard,'jiraTimes'],[JbpBoard,'daily'],[JbpWorkCalendar,'fromPrefs'],[JbpWorkCalendar,'describe'],[Date.prototype,'toLocaleString'],[Element.prototype,'attachShadow'],[Element.prototype,'append']]){
+     const original=object[method];object[method]=function(...args){const start=performance.now();try{return original.apply(this,args);}finally{const ms=performance.now()-start,row=richCalls[method]??={totalMs:0,maxMs:0,count:0};row.totalMs+=ms;row.maxMs=Math.max(row.maxMs,ms);row.count++;}};
+    }
+   });
    if(process.env.JBP_PROFILE){await session.send('Profiler.enable');await session.send('Profiler.start');}
    await page.evaluate(enabled=>globalThis.checkCancellation=enabled,!!process.env.JBP_RICH_REGRESSION);
    assert.deepEqual(errors,[]);const result=await page.evaluate(()=>richProbe());
    if(process.env.JBP_PROFILE){
+    console.log(JSON.stringify({count,calls:await page.evaluate(()=>richCalls),segments:await page.evaluate(()=>richSegments),date:await page.evaluate(()=>globalThis.richDate)}));
     const {profile}=await session.send('Profiler.stop'),byId=new Map(profile.nodes.map(n=>[n.id,n.callFrame])),totals=new Map();
     (profile.samples||[]).forEach((id,i)=>{const f=byId.get(id),key=f.functionName||'(anonymous)';totals.set(key,(totals.get(key)||0)+(profile.timeDeltas[i]||0));});
-    console.log(JSON.stringify({count,profileSelfMs:[...totals].sort((a,b)=>b[1]-a[1]).slice(0,15).map(([name,us])=>({name,ms:us/1000}))}));
+    console.log(JSON.stringify({count,renderLines:profile.nodes.filter(n=>n.callFrame.functionName==='renderCard').map(n=>n.positionTicks),profileSelfMs:[...totals].sort((a,b)=>b[1]-a[1]).slice(0,15).map(([name,us])=>({name,ms:us/1000}))}));
    }
    assert.equal(result.tags,count);assert.match(result.text,/ПРОСРОЧЕНА|Просрочена|Просрочено/i);assert.deepEqual(errors,[]);
    if(process.env.JBP_RICH_REGRESSION)assert.ok(result.cold.firstYield<count,'Cold rendering must yield before every card is decorated');
