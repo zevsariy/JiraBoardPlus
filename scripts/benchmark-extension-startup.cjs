@@ -72,6 +72,11 @@ process.chdir(path.resolve(__dirname,'..'));
        await page.waitForTimeout(100);
       }
       await session.send('HeapProfiler.collectGarbage');const current=await metrics();navigationMemory.push({iteration,nodes:current.Nodes,heapBytes:current.JSHeapUsedSize});
+      if(process.env.JBP_HEAP_SNAPSHOTS&&enabled&&[25,Number(process.env.JBP_MEMORY_ROUNDS)||10].includes(iteration)){
+       fs.mkdirSync('test-output',{recursive:true});const file=path.resolve('test-output',`heap-${kind}-${cards}-${iteration}.heapsnapshot`),fd=fs.openSync(file,'w');
+       const chunk=event=>fs.writeSync(fd,event.chunk);session.on('HeapProfiler.addHeapSnapshotChunk',chunk);
+       try{await session.send('HeapProfiler.takeHeapSnapshot',{reportProgress:false});}finally{session.off('HeapProfiler.addHeapSnapshotChunk',chunk);fs.closeSync(fd);}
+      }
      }
     }
     results.push({memoryScenario:navigationMemory?(rich?'cached-card-pool-replacement':'board-route-replacement'):undefined,fixtureSeedMs:enabled&&rich?await page.evaluate(()=>Number(document.documentElement.dataset.jbpFixtureSeedMs)):0,startupProfile,navigationMemory,enabled,kind,cards,paint,noiseTaskMs:Math.round((noise.TaskDuration-idle.TaskDuration)*1000),cpuRate:rate,readyMs,startupTaskMs:Math.round(loaded.TaskDuration*1000),idleTaskMs:Math.round((idle.TaskDuration-loaded.TaskDuration)*1000),heapBytes:loaded.JSHeapUsedSize,nodes:loaded.Nodes,longTasks,errors});
