@@ -17,9 +17,11 @@ process.chdir(path.resolve(__dirname,'..'));
   const boardPrefs={visuals:true,daily:rich,age:rich,source:rich?'jira':'timepiece',summary:!rich,scope:false,build:false,team:false,nativeRefreshMode:'manual',nativeRefreshPauseHidden:false};
   if(rich){
    const file=path.join(extension,'src','active-board.js'),source=fs.readFileSync(file,'utf8'),marker='  new MutationObserver';assert.ok(source.includes(marker));
-   const seed=`prefs=B.validate(${JSON.stringify(boardPrefs)});current='7';const fixtureAt=Date.now(),fixtureConfig=fetchKey(prefs);
-    rows=new Map(Array.from(document.querySelectorAll('.ghx-issue'),card=>{const key=card.dataset.issueKey;return [key,{at:fixtureAt,config:fixtureConfig,controlIssue:{key,fields:{created:'2026-01-01T00:00:00Z',updated:'2026-01-01T00:00:00Z',duedate:'2020-01-01',status:{id:'1',name:'Doing'},issuetype:{name:'Task'},assignee:null,issuelinks:[]},changelog:{startAt:0,total:20,histories:Array.from({length:20},(_,j)=>({created:new Date(Date.UTC(2026,0,j+2)).toISOString(),items:[{field:'status',from:j%2?'2':'1',to:j%2?'1':'2',fromString:j%2?'Test':'Doing',toString:j%2?'Doing':'Test'}]}))}}}];}));`;
-   fs.writeFileSync(file,source.replace(marker,seed+'\n'+marker));
+   const history=Array.from({length:20},(_,j)=>({created:new Date(Date.UTC(2026,0,j+2)).toISOString(),items:[{field:'status',from:j%2?'2':'1',to:j%2?'1':'2',fromString:j%2?'Test':'Doing',toString:j%2?'Doing':'Test'}]}));
+   const seed=`const fixtureHistory=${JSON.stringify(history)};prefs=B.validate(${JSON.stringify(boardPrefs)});current='7';const fixtureAt=Date.now(),fixtureConfig=fetchKey(prefs);
+    rows=new Map(Array.from(document.querySelectorAll('.ghx-issue'),card=>{const key=card.dataset.issueKey;return [key,{at:fixtureAt,config:fixtureConfig,controlIssue:{key,fields:{created:'2026-01-01T00:00:00Z',updated:'2026-01-01T00:00:00Z',duedate:'2020-01-01',status:{id:'1',name:'Doing'},issuetype:{name:'Task'},assignee:null,issuelinks:[]},changelog:{startAt:0,total:20,histories:fixtureHistory}}}];}));`;
+   const measuredSeed='const fixtureSeedStart=performance.now();'+seed+'document.documentElement.dataset.jbpFixtureSeedMs=String(performance.now()-fixtureSeedStart);';
+   fs.writeFileSync(file,source.replace(marker,measuredSeed+'\n'+marker));
   }
   const manifest=JSON.parse(fs.readFileSync(ref?path.join(extension,'manifest.json'):'manifest.json','utf8'));manifest.host_permissions=['https://jira.example/*'];fs.writeFileSync(path.join(extension,'manifest.json'),JSON.stringify(manifest));
   context=await chromium.launchPersistentContext(profile,{channel:'chromium',headless:true,args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`],ignoreDefaultArgs:['--disable-extensions']});
@@ -71,7 +73,7 @@ process.chdir(path.resolve(__dirname,'..'));
       await session.send('HeapProfiler.collectGarbage');const current=await metrics();navigationMemory.push({iteration,nodes:current.Nodes,heapBytes:current.JSHeapUsedSize});
      }
     }
-    results.push({startupProfile,navigationMemory,enabled,kind,cards,paint,noiseTaskMs:Math.round((noise.TaskDuration-idle.TaskDuration)*1000),cpuRate:rate,readyMs,startupTaskMs:Math.round(loaded.TaskDuration*1000),idleTaskMs:Math.round((idle.TaskDuration-loaded.TaskDuration)*1000),heapBytes:loaded.JSHeapUsedSize,nodes:loaded.Nodes,longTasks,errors});
+    results.push({fixtureSeedMs:enabled&&rich?await page.evaluate(()=>Number(document.documentElement.dataset.jbpFixtureSeedMs)):0,startupProfile,navigationMemory,enabled,kind,cards,paint,noiseTaskMs:Math.round((noise.TaskDuration-idle.TaskDuration)*1000),cpuRate:rate,readyMs,startupTaskMs:Math.round(loaded.TaskDuration*1000),idleTaskMs:Math.round((idle.TaskDuration-loaded.TaskDuration)*1000),heapBytes:loaded.JSHeapUsedSize,nodes:loaded.Nodes,longTasks,errors});
     assert.deepEqual(errors,[]);await page.close();
    }
   }

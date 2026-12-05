@@ -16,8 +16,9 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
   globalThis.listeners=[];globalThis.chrome={runtime:{onMessage:{addListener:fn=>listeners.push(fn)},sendMessage:async m=>({ok:true,data:m.type==='controlRulesGet'?[]:prefs})}};
   globalThis.change=patch=>{prefs={...prefs,...patch};listeners.forEach(fn=>fn({type:'boardPrefsChanged',prefs}));};
  `});
- for(const name of ['work-calendar-core','board-core','control-core','active-board'])await page.addScriptTag({path:`src/${name}.js`});
+ for(const name of ['work-calendar-core','board-core','control-core','active-board']){if(name==='active-board')await page.addScriptTag({content:`globalThis.historyCalculations=0;const calculate=JbpBoard.jiraTimes;JbpBoard.jiraTimes=(...args)=>{historyCalculations++;return calculate(...args);};`});await page.addScriptTag({path:`src/${name}.js`});}
  const age=page.locator('button.age');await age.waitFor();
+ assert.equal(await page.evaluate(()=>historyCalculations),1,'A fetched history must be calculated once, not again during its first draw');
  assert.equal(await page.evaluate(()=>dateCalls),0,'Rendering a card must not localize an unopened tooltip timestamp');
  const expected=await page.evaluate(()=>originalLocale.call(new Date(snapshot)));
  await age.focus();await page.locator('[data-jbp-tooltip]').waitFor();

@@ -116,6 +116,7 @@
     }
     return riskCache.risks;
   }
+  function jiraAgeValue(data,p,statuses){return {...data,statuses,hours:statuses.find(v=>v.current)?.hours,ageError:null,source:'jira',ageStamp:data.at,ageStampMode:'date',ageTitle:JbpWorkCalendar.describe(JbpWorkCalendar.fromPrefs(p))+` · ${p.timeMode==='total'?'сумма визитов':'последний визит'} · день = 24 учитываемых часа. Данные на `};}
   function draw(pool,visible=cards(pool)){
     if(drawJob&&drawJob.pool===pool&&drawJob.href===location.href&&drawJob.prefs===prefs&&drawJob.rows===rows&&drawJob.additions===additions&&drawJob.account===boardAccount&&drawJob.rules===controlRules&&drawJob.cards.length===visible.length&&visible.every((card,i)=>card===drawJob.cards[i]&&card.dataset.issueKey===drawJob.keys[i])){drawJob.again=true;return;}
     cancelDraw();
@@ -127,7 +128,7 @@
       if(data&&prefs.age&&(prefs.workCalendarEnabled||prefs.source==='jira')){
         const signature=calendarSignature??=JSON.stringify([JbpWorkCalendar.fromPrefs(prefs),prefs.timeMode]),cached=calendarRows.get(data);
         if(cached?.signature===signature)data=cached.value;
-        else{const source=data;try{const statuses=B.jiraTimes(data.controlIssue,prefs.timeMode,data.observedAt??data.at,prefs);data={...data,statuses,hours:statuses.find(v=>v.current)?.hours,ageError:null,source:'jira',ageStamp:data.at,ageStampMode:'date',ageTitle:JbpWorkCalendar.describe(JbpWorkCalendar.fromPrefs(prefs))+` · ${prefs.timeMode==='total'?'сумма визитов':'последний визит'} · день = 24 учитываемых часа. Данные на `};}catch(e){data={...data,hours:null,statuses:[],ageError:e.message,source:'jira'};}calendarRows.set(source,{signature,value:data});}
+        else{const source=data;try{const statuses=B.jiraTimes(data.controlIssue,prefs.timeMode,data.observedAt??data.at,prefs);data=jiraAgeValue(data,prefs,statuses);}catch(e){data={...data,hours:null,statuses:[],ageError:e.message,source:'jira'};}calendarRows.set(source,{signature,value:data});}
       }
       const signals=risks.get(key)||[];
       cardAttribute(card,'data-jbp-risk',signals.length>0);cardProperty(card,'--jbp-risk',signals[0]?.color);
@@ -243,6 +244,11 @@
           entry.hours=entry.statuses.find(v=>v.current)?.hours;
           entry.ageTitle=`${entry.source==='timepiece'?'Timepiece':'Jira'} · ${issue.fields.status?.name}\n${p.timeMode==='last'?'Текущий визит (для других статусов — последний)':'Сумма всех визитов в каждый статус'} · календарь ${p.workCalendarEnabled?JbpWorkCalendar.describe(JbpWorkCalendar.fromPrefs(p)):p.source==='timepiece'?p.calendar:'24×7'}\nДень = 24 ч, неделя = 168 ч. Данные на `;entry.ageStamp=entry.at;entry.ageStampMode='time';
         }catch(e){if(signal.aborted)throw e;entry.ageError=e.message;}}
+        if(p.age&&(p.workCalendarEnabled||p.source==='jira')){
+          const calendarSignature=JSON.stringify([JbpWorkCalendar.fromPrefs(p),p.timeMode]);
+          const value=entry.ageError?{...entry,hours:null,statuses:[],source:'jira'}:jiraAgeValue(entry,p,entry.statuses);
+          calendarRows.set(entry,{signature:calendarSignature,value});
+        }
         nextRows.set(key,entry);
       }catch(e){if(!signal.aborted)nextRows.set(key,{...rows.get(key),at:Date.now(),config:signature,error:e.message,ageError:e.message});}}})();
       if(Date.now()<retryAt)nextErrors.push('Запросы приостановлены до '+new Date(retryAt).toLocaleTimeString()+'. Показаны последние доступные данные.');
