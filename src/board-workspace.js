@@ -52,19 +52,19 @@
       if(job.pool!==pool||job.generation!==generation||!job.pool.isConnected||document.hidden||compact?.busy()||!prefs.visuals){warming=null;schedule();return;}
       const start=performance.now();let count=0;
       while(job.index<cards.length&&count<150&&performance.now()-start<6){
-        const card=cards[job.index++];if(card.isConnected&&job.pool.contains(card))observeCard(card);count++;
+        const card=cards[job.index++];if(card.isConnected&&job.pool.contains(card))observeCard(card,false);count++;
       }
       if(job.index<cards.length)warmTimer=setTimeout(step,0);
       else{warming=null;drawCards();}
     };
     warmTimer=setTimeout(step,0);
   }
-  function observeCard(card) {
+  function observeCard(card,readVisibility=true) {
     const key = card.dataset.issueKey, entry = cached.get(key), f = entry?.controlIssue?.fields || {};
     const previous=cardMetadata.get(card);
     // Visibility is live; unchanged card fields do not need another subtree scan.
-    if(previous&&previous.key===key&&previous.entry===entry&&previous.field===prefs.teamField)return {...previous.row,nativeVisible:!!card.getClientRects().length};
-    const row = {key,card,nativeVisible:!!card.getClientRects().length,at:entry?.at,error:entry?.error};
+    if(previous&&previous.key===key&&previous.entry===entry&&previous.field===prefs.teamField)return {...previous.row,nativeVisible:readVisibility?!!card.getClientRects().length:undefined};
+    const row = {key,card,nativeVisible:readVisibility?!!card.getClientRects().length:undefined,at:entry?.at,error:entry?.error};
     row.summary = domText(card,'.ghx-summary') ?? known(f,'summary',name);
     row.status = domText(card,'.ghx-status') ?? known(f,'status',name); row.statusId=f.status?.id;
     const avatar = card.querySelector('.ghx-avatar img');
@@ -100,7 +100,7 @@
     const missing=cards.filter(card=>!metadataReady(card));
     if(missing.length>150){warmMetadata(missing);return;}
     compact?.restoreFold();restoreCards();
-    records=cards.map(observeCard);
+    records=cards.map(card=>observeCard(card));
     const filtered=Object.values(filter).some(Boolean);
     let hidden=0,unknown=0,available=0;
     for(const row of records){

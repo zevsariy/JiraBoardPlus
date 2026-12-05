@@ -50,11 +50,15 @@ process.chdir(path.resolve(__dirname,'..'));
     const readyMs=Math.round(performance.now()-start);await page.waitForTimeout(500);
     const metrics=()=>session.send('Performance.getMetrics').then(r=>Object.fromEntries(r.metrics.map(m=>[m.name,m.value])));
     const loaded=await metrics(),longTasks=await page.evaluate(()=>fixtureLongTasks);
-    let startupProfile;
+    let startupProfile,longTaskProfiles;
     if(process.env.JBP_PROFILE){
      const {profile:sampled}=await session.send('Profiler.stop'),nodes=new Map(sampled.nodes.map(n=>[n.id,n.callFrame])),totals=new Map();
      (sampled.samples||[]).forEach((id,i)=>{const frame=nodes.get(id),key=(frame.url.split('/').pop()||'browser')+':'+(frame.functionName||'(anonymous)');totals.set(key,(totals.get(key)||0)+(sampled.timeDeltas[i]||0));});
      startupProfile=[...totals].sort((a,b)=>b[1]-a[1]).slice(0,20).map(([name,us])=>({name,ms:us/1000}));
+     fs.mkdirSync('test-output',{recursive:true});fs.writeFileSync(path.resolve('test-output',`startup-${enabled?'enabled':'disabled'}-${kind}-${cards}.json`),JSON.stringify({profile:sampled,navigationStart:loaded.NavigationStart,longTasks}));
+     let sampledAt=sampled.startTime;
+     const points=(sampled.samples||[]).map((id,i)=>{sampledAt+=sampled.timeDeltas[i]||0;return {id,at:sampledAt/1000-loaded.NavigationStart*1000,ms:(sampled.timeDeltas[i]||0)/1000};});
+     longTaskProfiles=longTasks.map(task=>{const self=new Map();for(const point of points){const overlap=Math.max(0,Math.min(point.at,task.at+task.ms)-Math.max(point.at-point.ms,task.at));if(!overlap)continue;const frame=nodes.get(point.id),key=(frame.url.split('/').pop()||'browser')+':'+(frame.functionName||'(anonymous)');self.set(key,(self.get(key)||0)+overlap);}return {...task,sampledSelfMs:[...self].sort((a,b)=>b[1]-a[1]).slice(0,10).map(([name,ms])=>({name,ms}))};});
     }
     await page.waitForTimeout(2000);const idle=await metrics();
     await page.evaluate(async()=>{for(let i=0;i<20;i++){const node=document.createElement('span');node.textContent=String(i);document.getElementById('noise').replaceChildren(node);await new Promise(r=>setTimeout(r,50));}});
@@ -79,7 +83,7 @@ process.chdir(path.resolve(__dirname,'..'));
       }
      }
     }
-    results.push({memoryScenario:navigationMemory?(rich?'cached-card-pool-replacement':'board-route-replacement'):undefined,fixtureSeedMs:enabled&&rich?await page.evaluate(()=>Number(document.documentElement.dataset.jbpFixtureSeedMs)):0,startupProfile,navigationMemory,enabled,kind,cards,paint,noiseTaskMs:Math.round((noise.TaskDuration-idle.TaskDuration)*1000),cpuRate:rate,readyMs,startupTaskMs:Math.round(loaded.TaskDuration*1000),idleTaskMs:Math.round((idle.TaskDuration-loaded.TaskDuration)*1000),heapBytes:loaded.JSHeapUsedSize,nodes:loaded.Nodes,longTasks,errors});
+    results.push({memoryScenario:navigationMemory?(rich?'cached-card-pool-replacement':'board-route-replacement'):undefined,fixtureSeedMs:enabled&&rich?await page.evaluate(()=>Number(document.documentElement.dataset.jbpFixtureSeedMs)):0,startupProfile,longTaskProfiles,navigationMemory,enabled,kind,cards,paint,noiseTaskMs:Math.round((noise.TaskDuration-idle.TaskDuration)*1000),cpuRate:rate,readyMs,startupTaskMs:Math.round(loaded.TaskDuration*1000),idleTaskMs:Math.round((idle.TaskDuration-loaded.TaskDuration)*1000),heapBytes:loaded.JSHeapUsedSize,nodes:loaded.Nodes,longTasks,errors});
     assert.deepEqual(errors,[]);await page.close();
    }
   }
