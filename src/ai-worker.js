@@ -1,4 +1,4 @@
-const aiRequests=new Map();
+const aiRequests=new Map(),markdownLoads=new Map();
 let aiSettingsQueue=Promise.resolve();
 async function aiMessage(m,sender){
   if(sender.url?.startsWith(chrome.runtime.getURL('')))sender={...sender,url:sender.url.split(/[?#]/)[0]};
@@ -8,6 +8,14 @@ async function aiMessage(m,sender){
   const roadmap=sender.url?.split(/[?#]/)[0]===chrome.runtime.getURL('roadmap.html');
   const native=isJiraPage(sender.url,JbpConnection.from(await read()).baseUrl);
   if(sender.id!==chrome.runtime.id||(!settings&&!metrics&&!roadmap&&!control&&!native))throw Error('Недопустимый источник запроса.');
+  if(m.type==='aiMarkdownLoad'){
+    if(!native||!sender.tab?.id||sender.frameId!==0)throw Error('Недопустимая страница Jira.');
+    const key=sender.tab.id+':'+(sender.documentId||sender.url);
+    if(markdownLoads.has(key))return markdownLoads.get(key);
+    const target=sender.documentId?{tabId:sender.tab.id,documentIds:[sender.documentId]}:{tabId:sender.tab.id,frameIds:[0]};
+    const task=(async()=>{const [state]=await chrome.scripting.executeScript({target,func:()=>!!globalThis.marked?.lexer});if(!state?.result)await chrome.scripting.executeScript({target,files:['src/vendor/marked.umd.js']});return true;})();
+    markdownLoads.set(key,task);try{return await task;}finally{if(markdownLoads.get(key)===task)markdownLoads.delete(key);}
+  }
   const old=(await chrome.storage.local.get('jbpAI')).jbpAI||{};
   if(m.type==='aiGet')return {enabled:false,board:true,sprint:true,...old,key:undefined,hasKey:!!old.key,prompt:old.prompt||JbpAI.prompt,defaultPrompt:settings?JbpAI.prompt:undefined};
   if(m.type==='aiSave'){
