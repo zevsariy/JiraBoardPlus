@@ -145,12 +145,23 @@ globalThis.JbpBoard ??= (() => {
     const unknown=blockers.filter(b=>b.error || !b.status);
     return {type:'flagged',text:unresolved.length?'ЗАБЛОКИРОВАНА':unknown.length?'БЛОКИРОВКА: ?':'РАЗБЛОКИРОВАНА',tone:unresolved.length?'blocked':unknown.length?'unknown':'unblocked',title:blockers.map(b=>`${b.key}: ${b.error||b.status?.name||'Статус неизвестен'}`).join('\n')};
   }
-  let durationFormatter;
+  // Fixed Russian duration notation, with decimal half-expand rounding as Intl uses.
+  // Work from the shortest decimal representation: binary toFixed rounds 1.005 incorrectly.
+  function durationNumber(value) {
+    const [mantissa,exponent='0']=String(value).split('e'),[whole,fraction='']=mantissa.split('.');
+    let hundredths=BigInt(whole+fraction);
+    const scale=2+Number(exponent)-fraction.length;
+    if(scale>=0)hundredths*=10n**BigInt(scale);
+    else{const divisor=10n**BigInt(-scale);hundredths=(hundredths+divisor/2n)/divisor;}
+    const digits=String(hundredths).padStart(3,'0'),decimal=digits.slice(-2).replace(/0+$/,'');
+    const integer=digits.slice(0,-2).replace(/\B(?=(\d{3})+(?!\d))/g,'\u00a0');
+    return (Object.is(value,-0)?'-':'')+integer+(decimal?','+decimal:'');
+  }
   function formatHours(hours,unit='hours'){
     if(hours==null||!Number.isFinite(hours)||hours<0)return '—';
     const divisor={hours:1,days:24,weeks:168}[unit];
     if(!divisor)throw new Error('Неизвестная единица времени.');
-    return `${hours>0&&hours/divisor<0.005?'< 0,01':(durationFormatter??=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2})).format(hours/divisor)} ${{hours:'ч',days:'д',weeks:'нед'}[unit]}`;
+    return `${hours>0&&hours/divisor<0.005?'< 0,01':durationNumber(hours/divisor)} ${{hours:'ч',days:'д',weeks:'нед'}[unit]}`;
   }
   function jiraTimes(issue,mode='last',now=Date.now(),prefs=defaults){
     const h=issue.changelog,f=issue.fields,created=Date.parse(f.created);
