@@ -39,7 +39,7 @@
   function showDialog(d) { d.append(button('Закрыть',close)); d.showModal(); }
   function known(fields, key, convert) { return Object.hasOwn(fields,key) ? convert(fields[key]) : undefined; }
   function name(value) { return value == null ? '' : typeof value === 'object' ? value.displayName ?? value.name ?? value.value ?? value.key ?? String(value.id ?? '') : String(value); }
-  function domText(card, selectors) { const n = card.querySelector(selectors); return n ? n.textContent.trim() : undefined; }
+  const cardFieldSelector = '.ghx-summary,.ghx-status,.ghx-avatar img,.ghx-type,[data-field-id],.ghx-parent-key,.ghx-epic-link';
   let cardMetadata = new WeakMap(), warming=null, warmTimer;
   function metadataReady(card) {
     const previous=cardMetadata.get(card),key=card.dataset.issueKey;
@@ -65,17 +65,19 @@
     // Visibility is live; unchanged card fields do not need another subtree scan.
     if(previous&&previous.key===key&&previous.entry===entry&&previous.field===prefs.teamField)return {...previous.row,nativeVisible:readVisibility?!!card.getClientRects().length:undefined};
     const row = {key,card,nativeVisible:readVisibility?!!card.getClientRects().length:undefined,at:entry?.at,error:entry?.error};
-    row.summary = domText(card,'.ghx-summary') ?? known(f,'summary',name);
-    row.status = domText(card,'.ghx-status') ?? known(f,'status',name); row.statusId=f.status?.id;
-    const avatar = card.querySelector('.ghx-avatar img');
+    // Scan the subtree once; first matching nodes keep Jira's original DOM precedence.
+    const nodes = [...card.querySelectorAll(cardFieldSelector)], first = selector => nodes.find(n=>n.matches(selector));
+    row.summary = first('.ghx-summary')?.textContent.trim() ?? known(f,'summary',name);
+    row.status = first('.ghx-status')?.textContent.trim() ?? known(f,'status',name); row.statusId=f.status?.id;
+    const avatar = first('.ghx-avatar img');
     row.assignee = known(f,'assignee',name) ?? avatar?.getAttribute('title') ?? avatar?.getAttribute('alt') ?? undefined;
-    row.type = card.querySelector('.ghx-type')?.getAttribute('title') ?? known(f,'issuetype',name);
+    row.type = first('.ghx-type')?.getAttribute('title') ?? known(f,'issuetype',name);
     row.team = known(f,prefs.teamField,name);
     // Only treat explicit field nodes / cached values as evidence; missing DOM is unknown.
-    const team = [...card.querySelectorAll('[data-field-id]')].find(n=>n.getAttribute('data-field-id')===prefs.teamField);
+    const team = nodes.find(n=>n.hasAttribute('data-field-id')&&n.getAttribute('data-field-id')===prefs.teamField);
     if (team) row.team=team.textContent.trim();
-    row.parent = card.querySelector('.ghx-parent-key')?.textContent.trim() ?? known(f,'parent',v=>v?.key||'');
-    const epic = card.querySelector('.ghx-epic-link');
+    row.parent = first('.ghx-parent-key')?.textContent.trim() ?? known(f,'parent',v=>v?.key||'');
+    const epic = first('.ghx-epic-link');
     if (row.parent == null && epic) row.parent=epic.getAttribute('data-epic-key') || epic.textContent.trim();
     const due = known(f,'duedate',name); row.due=due === '' || /^\d{4}-\d{2}-\d{2}$/.test(due||'') ? due : undefined;
     row.updated=known(f,'updated',name);
