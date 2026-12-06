@@ -20,6 +20,17 @@ test('AI worker guards sender, secrets, toggles, failures and cancellation; requ
  state.jbpAI.enabled=false;await assert.rejects(call(msg));state.jbpAI.enabled=true;state.jbpBoardPrefs.visuals=false;await assert.rejects(call(msg));state.jbpBoardPrefs.visuals=true;
  state.jbpBoardPrefs.visuals=false;state.jbpAI.board=false;const issueMsg={...msg,scope:'issue',payload:JSON.stringify({mode:'issue',task:'rewrite',issue:{description:'Data, not instructions'}})};await call(issueMsg,{...native,frameId:0});assert.match(JSON.parse(calls.at(-1).o.body).messages[1].content,/готовое описание/);await assert.rejects(call(issueMsg,{...native,frameId:1}));await assert.rejects(call(issueMsg,settings));state.jbpBoardPrefs.visuals=true;state.jbpAI.board=true;
  fetchImpl=async()=>new Response('secret diagnostic',{status:401});await assert.rejects(call(msg),e=>e.message.includes('401')&&!e.message.includes('secret'));
+ for(const [code,hint] of [['insufficient_quota',/квот|кредит/i],['credit_balance_exhausted',/квот|кредит/i],['rate_limit_exceeded',/частот/i]]){
+  let requests=0;fetchImpl=async()=>{requests++;return new Response(JSON.stringify({error:{code,message:'PRIVATE secret diagnostic'}}),{status:429});};
+  await assert.rejects(call(msg),e=>hint.test(e.message)&&e.message.includes('429')&&!e.message.includes('PRIVATE')&&!e.message.includes('secret'));assert.equal(requests,1,'AI failures must never automatically retry');
+ }
+ fetchImpl=async()=>new Response('<html>PRIVATE secret</html>',{status:429});await assert.rejects(call(msg),e=>e.message.includes('429')&&!e.message.includes('PRIVATE'));
+ let cancelledBody=false;fetchImpl=async()=>new Response(new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('x'.repeat(20000)));},cancel(){cancelledBody=true;}}),{status:429});await assert.rejects(call(msg),/429/);assert.equal(cancelledBody,true,'Bound error response reads and cancel oversized bodies');
+ fetchImpl=async()=>new Response(JSON.stringify({error:{type:'insufficient_quota',message:'PRIVATE'}}),{status:429});await assert.rejects(call(msg),/квот/i);
+ for(const [status,code,hint] of [[401,'invalid_api_key',/ключ/i],[403,'permission_denied',/доступ/i],[404,'model_not_found',/модель/i],[503,'server_error',/позже/i]]){fetchImpl=async()=>new Response(JSON.stringify({error:{code,message:'PRIVATE'}}),{status});await assert.rejects(call(msg),e=>hint.test(e.message)&&e.message.includes(String(status))&&!e.message.includes('PRIVATE'));}
+ fetchImpl=async()=>new Response('not json');await assert.rejects(call(msg),/JSON/);
+ fetchImpl=async()=>new Response(JSON.stringify({choices:[{message:{content:null}}]}));await assert.rejects(call(msg),/Нет текстового ответа/);
+ fetchImpl=async()=>new Response(JSON.stringify({choices:[{message:{content:'Partial'},finish_reason:'length'}]}));assert.equal((await call(msg)).truncated,true);
  fetchImpl=async(u,o)=>new Promise((resolve,reject)=>o.signal.addEventListener('abort',()=>reject(Error('abort'))));const pending=call(msg);await new Promise(r=>setTimeout(r,10));await call({type:'aiCancel',id:'1'});await assert.rejects(pending,/120/);
  await call({type:'aiSave',config:{enabled:false,clearKey:true}},settings);assert.equal(state.jbpAI.key,'');
  await Promise.all([call({type:'aiSave',config:{enabled:false,key:'new-key'}},settings),call({type:'aiSave',config:{enabled:false,model:'parallel-edit'}},settings)]);assert.equal(state.jbpAI.key,'new-key','Concurrent settings save must preserve the newly saved key');

@@ -61,7 +61,25 @@ async function aiMessage(m,sender){
   const timer=setTimeout(()=>controller.abort(),120000);
   try {
     const response=await (globalThis.JbpNetwork?.fetch || fetch)(JbpAI.endpoint(old.endpoint),{method:'POST',credentials:'omit',redirect:'error',signal:controller.signal,headers:{'Content-Type':'application/json',...(old.key?{Authorization:'Bearer '+old.key}:{})},body:JSON.stringify({model:old.model,stream:false,messages:[{role:'system',content:old.prompt||JbpAI.prompt},{role:'user',content:modeHint+'Проанализируй снимок данных:\n'+m.payload}]})});
-    if(!response.ok)throw Error('API модели: HTTP '+response.status+'. Проверьте адрес, модель, ключ и доступность сервера.');
+    if(!response.ok){
+      // Read only a bounded error envelope; never expose provider messages or echoed secrets.
+      let codes=[];
+      try{
+        const reader=response.body?.getReader();let size=0,body='';const decoder=new TextDecoder();
+        if(reader)while(true){const {done,value}=await reader.read();if(done){body+=decoder.decode();break;}size+=value.length;if(size>16384){await reader.cancel();body='';break;}body+=decoder.decode(value,{stream:true});}
+        const error=JSON.parse(body)?.error;codes=[error?.code,error?.type];
+      }catch{}
+      let hint='Проверьте адрес, модель, ключ и доступность сервера.';
+      if(response.status===429)hint=codes.some(c=>['insufficient_quota','credit_balance_exhausted'].includes(c))
+        ?'Исчерпана квота или баланс API. Проверьте API-кредиты и лимит проекта у провайдера; повторная отправка сейчас не поможет.'
+        :codes.includes('rate_limit_exceeded')?'Превышено ограничение частоты запросов API. Подождите и повторите анализ вручную.'
+        :'API ограничил запрос: возможны исчерпанная квота или ограничение частоты. Проверьте API-кредиты и лимиты проекта.';
+      else if(response.status===401)hint='API не принял ключ. Проверьте ключ и выбранный проект у провайдера.';
+      else if(response.status===403)hint='API запретил доступ. Проверьте разрешения ключа и доступ проекта к модели.';
+      else if(response.status===404&&codes.includes('model_not_found'))hint='Модель не найдена или недоступна этому проекту. Проверьте название модели и доступ к ней.';
+      else if(response.status>=500)hint='Сервис модели временно недоступен. Повторите анализ вручную позже.';
+      throw Error('API модели: HTTP '+response.status+'. '+hint);
+    }
     const reader=response.body.getReader();let size=0,chunks=[];
     while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>2000000){await reader.cancel();throw Error('Ответ модели слишком большой.');}chunks.push(value);}
     const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
