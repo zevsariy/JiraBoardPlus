@@ -27,7 +27,7 @@ require('../src/board-workspace-core.js');const C=JbpBoardWorkspaceCore;
  await p.waitForFunction(()=>JbpBoardWorkspace.navigationData().find(r=>r.key==='D-1')?.title==='Replaced first');
  await p.waitForTimeout(250); // Includes active-board's coalesced redraw and cache notification.
  assert.deepEqual(await p.evaluate(()=>[...new Set(fieldReads)]),['D-1'],'Existing active-board cache notification must not invalidate unchanged cards');
- await p.evaluate(()=>{fieldReads=[];const host=document.createElement('span');host.dataset.jbpAttention='';document.querySelector('[data-issue-key="D-1"]').append(host);});
+ await p.evaluate(()=>{fieldReads=[];const host=document.createElement('span');host.dataset.jbpContext='';document.querySelector('[data-issue-key="D-1"]').append(host);});
  await p.waitForTimeout(250);assert.deepEqual(await p.evaluate(()=>fieldReads),[],'Queue controls must not invalidate card metadata or trigger redraws');
 
 

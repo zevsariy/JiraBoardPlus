@@ -2,8 +2,8 @@ globalThis.JbpQuickNavigationWorker={async handle(m,sender,base,tx){
  const C=JbpQuickNavigation;if(sender.id!==chrome.runtime.id||sender.frameId!==0||!sender.tab?.id||!base||!sender.url?.startsWith(base+'/'))throw Error('Откройте навигацию на странице настроенной Jira.');
  const key=C.key(base,m.account),recentKey=key.replace('jbpQuickNavigation:','jbpNavigationRecent:'),positionKey='jbpNavigationPosition:'+sender.tab.id;
  if(m.op==='get'){
-  const board=/^\d{1,15}$/.test(m.board||'')?m.board:'',attention='jbpAttention:'+encodeURIComponent(base)+':'+encodeURIComponent(m.account),boardKey=board?'jbpBoardWorkspace:'+encodeURIComponent(base)+':'+encodeURIComponent(m.account)+':'+board:'';
-  const all=await chrome.storage.local.get([key,recentKey,attention,...(boardKey?[boardKey]:[])]),p=C.profile(all[key]);return {base,profile:p,recents:p.history?all[recentKey]||[]:[],queue:(all[attention]?.items||[]).map(x=>({key:x.key,title:x.latest?.summary||''})),views:all[boardKey]?.views||[]};
+  const board=/^\d{1,15}$/.test(m.board||'')?m.board:'',boardKey=board?'jbpBoardWorkspace:'+encodeURIComponent(base)+':'+encodeURIComponent(m.account)+':'+board:'';
+  const all=await chrome.storage.local.get([key,recentKey,...(boardKey?[boardKey]:[])]),p=C.profile(all[key]);return {base,profile:p,recents:p.history?all[recentKey]||[]:[],views:all[boardKey]?.views||[]};
  }
  if(m.op==='openIssue'){if(!C.issue(m.key))throw Error('Некорректный ключ задачи.');await chrome.tabs.create({url:base+'/browse/'+encodeURIComponent(m.key)});return true;}
  if(m.op==='openModule'){if(!Object.hasOwn(C.modules,m.id))throw Error('Неизвестный раздел.');await chrome.tabs.create({url:chrome.runtime.getURL(m.id+'.html')});return true;}

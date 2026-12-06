@@ -3,7 +3,7 @@
   const C = JbpBoardWorkspaceCore;
   const selector = '.ghx-issue[data-issue-key], .ghx-issue-compact[data-issue-key]';
   const pools = '#ghx-pool, #ghx-plan, #ghx-backlog';
-  const owned = '[data-jbp-attention], [data-jbp-panel-hub], [data-jbp-workspace], [data-jbp-context], [data-jbp-workspace-dialog], [data-jbp-card], [data-jbp-board], [data-jbp-tooltip]';
+  const owned = '[data-jbp-panel-hub], [data-jbp-workspace], [data-jbp-context], [data-jbp-workspace-dialog], [data-jbp-card], [data-jbp-board], [data-jbp-tooltip]';
   const context = document.querySelector('meta[name="ajs-context-path"]')?.content || '';
   if (context && !/^\/[\w/-]*$/.test(context)) return;
   let prefs = {...JbpBoard.defaults}, state = C.empty(), filter = C.filters(), records = [], routeKey = '', board = '', account = '';

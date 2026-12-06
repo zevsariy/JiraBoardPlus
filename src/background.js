@@ -1,7 +1,6 @@
 importScripts('runtime-messages.js','work-calendar-core.js','holiday-calendar-worker.js');
 importScripts('composer-core.js', 'composer-store.js');
 importScripts('issue-assistant-core.js','issue-assistant-worker.js');
-importScripts('attention-core.js', 'attention-worker.js');
 importScripts('board-workspace-core.js', 'board-workspace-store.js');
 importScripts('native-dashboard-core.js', 'native-dashboard-store.js');
 importScripts('quick-navigation-core.js','quick-navigation-worker.js');
@@ -37,7 +36,6 @@ async function syncContent(){
   await syncIssueUI(base,permitted);
   await syncComposer(base,permitted);
   await syncNativeDashboard(base,permitted);
-  await JbpAttentionWorker.schedule(base).catch(console.error);
   const matches=permitted?[base+'/secure/RapidBoard.jspa*']:[];
   if(registered.length && JSON.stringify(registered[0].matches)===JSON.stringify(matches) && JSON.stringify(registered[0].js)===JSON.stringify(CONTENT_FILES))return;
   if(registered.length)await chrome.scripting.unregisterContentScripts({ids:['jbp-jira']});
@@ -69,7 +67,7 @@ async function syncIssueUI(base,permitted){
   if(permitted)await chrome.scripting.registerContentScripts([{id,matches,js,runAt:'document_idle',persistAcrossSessions:true}]);
 }
 async function syncComposer(base,permitted){
-  const id='jbp-composer',matches=permitted?[base+'/*']:[],js=['src/runtime-messages.js','src/compact-panel.js','src/composer-core.js','src/composer-builder.js','src/composer.js','src/attention-content.js','src/quick-navigation-core.js','src/quick-navigation.js','src/issue-assistant-core.js','src/issue-assistant.js'];
+  const id='jbp-composer',matches=permitted?[base+'/*']:[],js=['src/runtime-messages.js','src/compact-panel.js','src/composer-core.js','src/composer-builder.js','src/composer.js','src/quick-navigation-core.js','src/quick-navigation.js','src/issue-assistant-core.js','src/issue-assistant.js'];
   const old=await chrome.scripting.getRegisteredContentScripts({ids:[id]});
   if(old.length&&JSON.stringify(old[0].matches)===JSON.stringify(matches)&&JSON.stringify(old[0].js)===JSON.stringify(js))return;
   if(old.length)await chrome.scripting.unregisterContentScripts({ids:[id]});
@@ -122,6 +120,9 @@ async function request(context, path, body) {
   return response.json();
 }
 async function arm() {
+  // Retire only the removed personal queue; preserve all stored user data.
+  await chrome.alarms.clear('jbp-attention-due');
+  await chrome.notifications.clear('jbp-attention');
   const all=await chrome.storage.local.get(null),updates={};
   for(const [key,value] of Object.entries(all)){
     if(!/^jbpSprint:\d+$/.test(key))continue;
@@ -131,7 +132,6 @@ async function arm() {
   }
   if(Object.keys(updates).length)await chrome.storage.local.set(updates);
   await syncContent();
-  await JbpAttentionWorker.schedule(JbpConnection.from(await read()).baseUrl).catch(console.error);
   await chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
   if (!await chrome.alarms.get(ALARM)) await chrome.alarms.create(ALARM, { periodInMinutes: 1 });
   await scheduleNext(await read());
@@ -304,12 +304,6 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       .then(data=>reply({ok:true,data}),error=>reply({ok:false,error:error.message}));
     return true;
   }
-  if (message.type === 'attention') {
-    (async()=>JbpAttentionWorker.handle(message,sender,JbpConnection.from(await read()).baseUrl,
-      fn=>globalThis.JbpStorage?JbpStorage.transaction(fn):serial(()=>fn(chrome.storage.local))))()
-      .then(data=>reply({ok:true,data}),error=>reply({ok:false,error:error.message}));
-    return true;
-  }
   if(message.type==='issueAssistant'){(async()=>JbpIssueAssistantWorker.handle(message,sender,JbpConnection.from(await read()).baseUrl,fn=>globalThis.JbpStorage?JbpStorage.transaction(fn):serial(()=>fn(chrome.storage.local))))().then(data=>reply({ok:true,data}),e=>reply({ok:false,error:e.message}));return true;}
   if (message.type === 'composer') {
     (async()=>JbpComposerStore.handle(message,sender,JbpConnection.from(await read()).baseUrl,
@@ -392,11 +386,11 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   (message.type==='get'?command(message):serial(() => command(message))).then(data => reply({ ok: true, data }), error => reply({ ok: false, error: error.message }));
   return true;
 });
-chrome.alarms.onAlarm.addListener(alarm => { if(alarm.name===JbpAttentionWorker.alarm){(async()=>JbpAttentionWorker.fire(JbpConnection.from(await read()).baseUrl,fn=>globalThis.JbpStorage?JbpStorage.transaction(fn):serial(()=>fn(chrome.storage.local))))().catch(console.error);return;} if ([ALARM, DUE_ALARM, 'jbp-now'].includes(alarm.name)) serial(tick).catch(console.error); });
+chrome.alarms.onAlarm.addListener(alarm => { if ([ALARM, DUE_ALARM, 'jbp-now'].includes(alarm.name)) serial(tick).catch(console.error); });
 chrome.runtime.onInstalled.addListener(details => { serial(arm).catch(console.error); if(details?.reason==='install')chrome.tabs.create({url:chrome.runtime.getURL('onboarding.html')}).catch(console.error); });
 chrome.runtime.onStartup.addListener(() => { serial(async () => { await arm(); await tick(); }).catch(console.error); });
 chrome.tabs.onRemoved?.addListener(id=>{chrome.storage.session.remove('jbpNavigationPosition:'+id).catch(()=>{});});
-chrome.notifications.onClicked.addListener(id => { if(id===JbpAttentionWorker.notice){chrome.tabs.create({url:chrome.runtime.getURL('attention.html')});chrome.notifications.clear(id);return;} if (id.startsWith('jbp:')) { chrome.tabs.create({ url: chrome.runtime.getURL(id==='jbp:test'?'report.html':`report.html#${encodeURIComponent(id.slice(4))}`) }); chrome.notifications.clear(id); } });
+chrome.notifications.onClicked.addListener(id => { if (id.startsWith('jbp:')) { chrome.tabs.create({ url: chrome.runtime.getURL(id==='jbp:test'?'report.html':`report.html#${encodeURIComponent(id.slice(4))}`) }); chrome.notifications.clear(id); } });
 serial(arm).catch(console.error);
 
 importScripts('ai-worker.js');

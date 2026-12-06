@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');require('../src/quick-navigation-core.js');require('../src/quick-navigation-worker.js');const C=JbpQuickNavigation;
 test('local search merges sources, ranks exact keys, limits results and distinguishes direct links',()=>{
  const data={cards:[{key:'D-1',title:'Alpha'}],queue:[{key:'D-1',title:'Old'},{key:'D-2',title:'Beta'}],recents:[{key:'D-3',title:'Gamma'}],views:[{id:'v',name:'My view'}]};
- assert.deepEqual(C.search('D-1',data)[0].sources,['На доске','В очереди']);assert.equal(C.search('alpha',data)[0].key,'D-1');assert.equal(C.search('My view',data)[0].type,'view');assert.equal(C.search('D-999',data)[0].sources[0],'Прямой переход');assert.equal(C.search('../evil',data).length,0);
+ assert.deepEqual(C.search('D-1',data)[0].sources,['На доске']);assert.equal(C.search('Beta',data).length,0);assert.equal(C.search('Личная очередь',data).length,0);assert.equal(C.search('alpha',data)[0].key,'D-1');assert.equal(C.search('My view',data)[0].type,'view');assert.equal(C.search('D-999',data)[0].sources[0],'Прямой переход');assert.equal(C.search('../evil',data).length,0);
  assert.equal(C.search('',{cards:Array.from({length:2000},(_,i)=>({key:'D-'+i}))}).length,50);
 });
 test('preferences and shortcuts are opt-in and scoped, history is bounded/deduplicated',()=>{
@@ -18,7 +18,7 @@ test('worker CRUD and per-tab positions have zero transport and preserve unrelat
  await call({op:'openIssue',key:'D-1'});assert.equal(opened[0],base+'/browse/D-1');await call({op:'clear'});assert.equal((await call({op:'get'})).recents.length,0);assert.deepEqual(all.jbpBoardPrefs,{daily:true});assert.equal(all[key].history,true);
 });
 test('navigation settings archive v2 supports legacy v1 and excludes history and positions',()=>{
- for(const f of ['board-workspace-core','composer-core','attention-core','personal-archive-core'])require('../src/'+f+'.js');const A=JbpPersonalArchive,base='https://jira.example',account='alice',key=C.key(base,account),old={...C.empty(),history:true,shortcut:'Alt+Shift+J'},all={[key]:old,[key.replace('jbpQuickNavigation:','jbpNavigationRecent:')]:[{key:'D-1',title:'Private'}]};
+ for(const f of ['board-workspace-core','composer-core','personal-archive-core'])require('../src/'+f+'.js');const A=JbpPersonalArchive,base='https://jira.example',account='alice',key=C.key(base,account),old={...C.empty(),history:true,shortcut:'Alt+Shift+J'},all={[key]:old,[key.replace('jbpQuickNavigation:','jbpNavigationRecent:')]:[{key:'D-1',title:'Private'}]};
  const archive=A.exportArchive(all,base,[account],['navigation'],false);assert.equal(archive.schema,'jira-board-plus/personal-workspace/v4');assert.equal(archive.records.length,1);assert.ok(!JSON.stringify(archive).includes('Private'));assert.equal(A.parse({schema:'jira-board-plus/personal-workspace/v1',base,records:[]},base).length,0);assert.throws(()=>A.parse({...archive,schema:'jira-board-plus/personal-workspace/v1'},base));
  const changed={...archive,records:[{...archive.records[0],value:{...old,history:false}}]},row=A.rows(A.parse(changed,base),all,base)[0];assert.equal(row.status,'conflict');A.put(all,row);assert.equal(all[key].history,false);assert.equal(all[key].revision,1);const undone=A.undo(key,old,all[key],all[key]);assert.equal(undone.history,true);assert.equal(undone.revision,2);assert.equal(all[key.replace('jbpQuickNavigation:','jbpNavigationRecent:')].length,1);
 });

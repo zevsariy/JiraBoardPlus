@@ -26,6 +26,7 @@ const assert = require('node:assert/strict');
     const page = await context.newPage();
     await page.goto(worker.url().replace('src/background.js', 'report.html'));
     await page.locator('#empty').waitFor({ timeout: 10000 });
+    await page.waitForFunction(async()=>!!await chrome.alarms.get('jbp-scheduler'));
     const alarms = await worker.evaluate(() => chrome.alarms.getAll());
     assert.ok(alarms.some(a => a.name === 'jbp-scheduler'));
     assert.equal(await page.locator('.report').count(), 0);
@@ -137,32 +138,26 @@ const assert = require('node:assert/strict');
     const persisted=await worker.evaluate(()=>chrome.storage.session.get('jbpBudgetSession'));assert.equal(persisted.jbpBudgetSession.active.length,0);
     const composerSaved=await worker.evaluate(()=>JbpComposerStore.handle({account:'offline-test',op:'draftPut',id:'smoke-draft',revision:0,context:'DEMO-99',field:'comment',original:'',text:'Recovery'}, {id:chrome.runtime.id,tab:{id:1},frameId:0,url:'https://jira.example.com/jira/browse/DEMO-99'},'https://jira.example.com/jira',fn=>JbpStorage.transaction(fn)));
     assert.equal(composerSaved.drafts[0].text,'Recovery');
-    // Real extension messaging and storage lock for the personal queue, no Jira calls.
-    const attentionTab=await context.newPage();await attentionTab.goto(worker.url().replace('src/background.js','attention.html?account=offline-test'));
-    await attentionTab.getByText('Локальная очередь загружена. Запросов Jira нет.',{exact:true}).waitFor();
-    await attentionTab.getByLabel('Ключ задачи',{exact:true}).fill('DEMO-99');await attentionTab.getByRole('button',{name:'Закрепить',exact:true}).click();await attentionTab.getByText('Задача закреплена локально.',{exact:true}).waitFor();
-    await attentionTab.getByRole('button',{name:'Через час DEMO-99',exact:true}).click();await attentionTab.getByText('Сохранено локально.',{exact:true}).waitFor();
-    assert.ok(await worker.evaluate(()=>chrome.alarms.get('jbp-attention-due')));
-    const queue=await attentionTab.evaluate(()=>chrome.runtime.sendMessage({type:'attention',op:'get',account:'offline-test'}));assert.equal(queue.ok,true);assert.equal(queue.data.items[0].key,'DEMO-99');
-    const reminder=await attentionTab.evaluate(revision=>chrome.runtime.sendMessage({type:'attention',op:'edit',account:'offline-test',key:'DEMO-99',revision,state:'later',note:'',remindAt:Date.now()-1000}),queue.data.items[0].revision);assert.equal(reminder.ok,true);
-    await attentionTab.waitForFunction(async()=>{const key='jbpAttention:'+encodeURIComponent('https://jira.example.com/jira')+':offline-test',s=(await chrome.storage.local.get(key))[key];return s?.items[0].notifiedAt===s?.items[0].remindAt;},{},{timeout:45000});
-    assert.equal(await worker.evaluate(async()=>{for(let i=0;i<50&&!testNotices.some(n=>n.id==='jbp-attention');i++)await new Promise(r=>setTimeout(r,20));return testNotices.filter(n=>n.id==='jbp-attention').length;}),1);
-    await attentionTab.getByRole('button',{name:'Перечитать локальную очередь',exact:true}).click();await attentionTab.getByText('Локальная очередь загружена. Запросов Jira нет.',{exact:true}).waitFor();
-    await attentionTab.getByLabel('Состояние DEMO-99',{exact:true}).selectOption('done');await attentionTab.getByRole('button',{name:'Сохранить DEMO-99',exact:true}).click();await attentionTab.getByText('Сохранено локально.',{exact:true}).waitFor();
-    assert.equal(await worker.evaluate(()=>chrome.alarms.get('jbp-attention-due')),undefined);
+    // Real extension messaging and storage lock for the removed queue migration, no Jira calls.
+    const retired=await worker.evaluate(async()=>{
+      const key='jbpAttention:legacy',value={items:[{key:'DEMO-99',remindAt:1}]};
+      await chrome.storage.local.set({[key]:value});await chrome.alarms.create('jbp-attention-due',{when:Date.now()+600000});
+      const before=await chrome.storage.local.get(null);await arm();
+      return {before,after:await chrome.storage.local.get(null),alarm:await chrome.alarms.get('jbp-attention-due'),scripts:await chrome.scripting.getRegisteredContentScripts()};
+    });assert.deepEqual(retired.after,retired.before);assert.equal(retired.alarm,undefined);assert.ok(retired.scripts.every(s=>!s.js.some(f=>f.includes('attention'))));
     const archiveTab=await context.newPage();await archiveTab.goto(worker.url().replace('src/background.js','personal-workspace.html'));
     await archiveTab.getByLabel('offline-test',{exact:true}).waitFor();
     const personalRestored=await archiveTab.evaluate(async()=>{
       const send=m=>chrome.runtime.sendMessage({type:'personalArchive',client:'smoke',...m});
-      const exported=await send({op:'export',accounts:['offline-test'],kinds:['draft','attention'],includeTexts:true});if(!exported.ok)throw Error(exported.error);
-      for(const row of exported.data.records)if(row.kind==='draft')row.value.text='Imported recovery';else {row.value.state='later';row.value.remindAt=Date.now()-1000;}
+      const exported=await send({op:'export',accounts:['offline-test'],kinds:['draft'],includeTexts:true});if(!exported.ok)throw Error(exported.error);
+      for(const row of exported.data.records)if(row.kind==='draft')row.value.text='Imported recovery';
       const preview=await send({op:'inspect',archive:exported.data});if(!preview.ok)throw Error(preview.error);
       const applied=await send({op:'apply',token:preview.data.token,selected:preview.data.rows.filter(r=>r.status!=='same').map(r=>({id:r.id,action:r.status==='new'?'add':'replace'}))});if(!applied.ok)throw Error(applied.error);
       return applied;
-    });assert.equal(personalRestored.ok,true);assert.equal(personalRestored.data.count,2);
+    });assert.equal(personalRestored.ok,true);assert.equal(personalRestored.data.count,1);
     assert.equal(await worker.evaluate(()=>chrome.alarms.get('jbp-attention-due')),undefined);
     const undone=await archiveTab.evaluate(async()=>{const send=m=>chrome.runtime.sendMessage({type:'personalArchive',client:'smoke',...m}),p=await send({op:'undoInspect'});if(!p.ok)throw Error(p.error);return send({op:'apply',token:p.data.token,selected:p.data.rows.map(r=>({id:r.id,action:'undo'}))});});assert.equal(undone.ok,true);
-    assert.equal(await worker.evaluate(()=>testNotices.filter(n=>n.id==='jbp-attention').length),1,'import and rollback never replay reminder');
+    assert.equal(await worker.evaluate(()=>testNotices.filter(n=>n.id==='jbp-attention').length),0,'import and rollback never replay reminder');
     const quick=await worker.evaluate(async()=>{
       const sender={id:chrome.runtime.id,frameId:0,tab:{id:9001},url:'https://jira.example.com/jira/secure/RapidBoard.jspa?rapidView=7'},base='https://jira.example.com/jira';
       const call=m=>JbpQuickNavigationWorker.handle({account:'offline-test',...m},sender,base,fn=>JbpStorage.transaction(fn));
@@ -186,7 +181,7 @@ const assert = require('node:assert/strict');
     const lockedAI=await worker.evaluate(async()=>{const base='https://jira.example.com/jira',k=JbpIssueAssistant.key(base,'offline-test'),r=(await chrome.storage.local.get(k))[k].items[0];let blocked=false;try{await JbpIssueAssistantWorker.handle({op:'publish',account:'offline-test',key:r.key,id:r.id,revision:r.revision,text:r.text},{id:chrome.runtime.id,tab:{id:9002},frameId:0,url:base+'/browse/'+r.key},base,fn=>JbpStorage.transaction(fn));}catch{blocked=true;}return {state:r.state,restoredState:r.restoredState,blocked};});assert.deepEqual(lockedAI,{state:'restored',restoredState:'published',blocked:true});
     const builderSaved=await worker.evaluate(async()=>{const base='https://jira.example.com/jira',sender={id:chrome.runtime.id,tab:{id:9002},frameId:0,url:base+'/browse/DEMO-99'},preset=JbpComposer.preset('Bug');return JbpComposerStore.handle({account:'offline-test',op:'templatePut',id:'builder-smoke',revision:0,...preset},sender,base,fn=>JbpStorage.transaction(fn));});assert.equal(builderSaved.templates[0].builder.version,1);
     const builderArchive=await archiveTab.evaluate(async()=>{const send=m=>chrome.runtime.sendMessage({type:'personalArchive',client:'builder-smoke',...m});const ex=await send({op:'export',accounts:['offline-test'],kinds:['template'],includeTexts:true});if(!ex.ok)throw Error(ex.error);ex.data.records[0].value.description='Updated\n'+ex.data.records[0].value.description;const p=await send({op:'inspect',archive:ex.data});if(!p.ok)throw Error(p.error);const a=await send({op:'apply',token:p.data.token,selected:[{id:'0',action:'replace'}]});if(!a.ok)throw Error(a.error);const u=await send({op:'undoInspect'});if(!u.ok)throw Error(u.error);const restored=await send({op:'apply',token:u.data.token,selected:[{id:u.data.rows[0].id,action:'undo'}]});if(!restored.ok)throw Error(restored.error);return ex.data;});assert.equal(builderArchive.schema,'jira-board-plus/personal-workspace/v4');assert.deepEqual(builderArchive.records[0].value.builder,builderSaved.templates[0].builder);
-    console.log('Extension smoke OK: manifest, worker, real alarms/storage/messages, personal queue, empty report, manual runs, diff and notification dispatch; mocked Jira and OS notification only.');
+    console.log('Extension smoke OK: manifest, worker, real alarms/storage/messages, removed queue migration, empty report, manual runs, diff and notification dispatch; mocked Jira and OS notification only.');
   } finally { await context.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
 

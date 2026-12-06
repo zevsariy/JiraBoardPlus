@@ -2,7 +2,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
 process.chdir(path.resolve(__dirname,'..'));
 const background=fs.readFileSync('src/background.js','utf8');
 const board=JSON.parse(background.match(/const CONTENT_FILES = (\[[^;]+\]);/)[1]);
-const composer=['runtime-messages','compact-panel','composer-core','composer-builder','composer','attention-content','quick-navigation-core','quick-navigation','issue-assistant-core','issue-assistant'].map(n=>'src/'+n+'.js');
+const composer=['runtime-messages','compact-panel','composer-core','composer-builder','composer','quick-navigation-core','quick-navigation','issue-assistant-core','issue-assistant'].map(n=>'src/'+n+'.js');
 (async()=>{const browser=await chromium.launch({headless:true});try{
  const results=[];
  for(const count of [100,1000,3000]){
@@ -25,10 +25,10 @@ const composer=['runtime-messages','compact-panel','composer-core','composer-bui
    const end=await metrics();
    perFile.push({file,taskMs:Math.round((end.TaskDuration-start.TaskDuration)*1000)});
   }
-  await page.waitForFunction(count=>globalThis.JbpBoardWorkspace?.navigationData().length===count&&document.querySelectorAll('.ghx-issue [data-jbp-attention]').length>0,count);await page.waitForTimeout(300);const after=await metrics();
+  await page.waitForFunction(count=>globalThis.JbpBoardWorkspace?.navigationData().length===count,count);await page.waitForTimeout(300);const after=await metrics();
   let hotspots;
   if(process.env.JBP_PROFILE){const {profile}=await session.send('Profiler.stop');const times=new Map();profile.samples?.forEach((id,i)=>times.set(id,(times.get(id)||0)+(profile.timeDeltas?.[i]||0)));hotspots=profile.nodes.map(n=>({function:n.callFrame.functionName,url:n.callFrame.url,selfMs:Math.round((times.get(n.id)||0)/1000)})).sort((a,b)=>b.selfMs-a.selfMs).slice(0,15);}
-  results.push({spans:await page.evaluate(()=>(globalThis.workspaceSpans||[]).filter(s=>s.ms>1)),hotspots,controls:await page.locator('.ghx-issue [data-jbp-attention]').count(),cpuRate,perFile:perFile.sort((a,b)=>b.taskMs-a.taskMs).slice(0,8),cards:count,files:files.length,scriptBytes:files.reduce((n,f)=>n+fs.statSync(f).size,0),startupTaskMs:Math.round((after.TaskDuration-before.TaskDuration)*1000),longTasks:await page.evaluate(()=>longTasks),errors,calls:await page.evaluate(()=>calls)});await page.close();
+  results.push({spans:await page.evaluate(()=>(globalThis.workspaceSpans||[]).filter(s=>s.ms>1)),hotspots,cpuRate,perFile:perFile.sort((a,b)=>b.taskMs-a.taskMs).slice(0,8),cards:count,files:files.length,scriptBytes:files.reduce((n,f)=>n+fs.statSync(f).size,0),startupTaskMs:Math.round((after.TaskDuration-before.TaskDuration)*1000),longTasks:await page.evaluate(()=>longTasks),errors,calls:await page.evaluate(()=>calls)});await page.close();
  }
  console.log(JSON.stringify(results,null,2));fs.mkdirSync('test-output',{recursive:true});fs.writeFileSync('test-output/content-startup-performance.json',JSON.stringify(results,null,2));
  }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -10,7 +10,7 @@ globalThis.JbpCompactBoard = (() => {
       #ghx-pool[data-jbp-compact] .ghx-issue-compact{box-sizing:border-box!important;height:auto!important;max-height:none!important;padding:4px 8px!important;margin-top:2px!important;margin-bottom:2px!important;min-height:54px!important}
       #ghx-pool[data-jbp-compact] :is(.ghx-issue-content,.ghx-issue-fields){height:auto!important;min-height:0!important;max-height:none!important;padding-top:0!important;padding-bottom:0!important;margin-top:0!important;margin-bottom:0!important}
       #ghx-pool[data-jbp-compact] .ghx-summary{display:-webkit-box!important;-webkit-box-orient:vertical!important;-webkit-line-clamp:2!important;overflow:hidden!important;line-height:18px!important;height:auto!important;min-height:0!important;max-height:36px!important;padding-top:0!important;padding-bottom:0!important;margin-top:0!important;margin-bottom:2px!important}
-      #ghx-pool[data-jbp-compact] :is(.ghx-extra-fields,.ghx-stat-fields,.ghx-highlighted-fields,[data-jbp-attention],[data-jbp-notes-button]){display:none!important}
+      #ghx-pool[data-jbp-compact] :is(.ghx-extra-fields,.ghx-stat-fields,.ghx-highlighted-fields,[data-jbp-notes-button]){display:none!important}
       #ghx-pool[data-jbp-compact] .ghx-issue-fields{display:flex!important;flex-wrap:wrap!important;align-items:baseline!important;gap:2px 6px!important}
       #ghx-pool[data-jbp-compact] .ghx-key{flex:0 0 auto!important}
       #ghx-pool[data-jbp-compact] .ghx-summary{flex:1 1 160px!important;min-width:0!important}

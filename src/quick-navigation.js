@@ -2,7 +2,7 @@
  if(location.protocol!=='https:'||globalThis.__jbpQuickNavigation)return;globalThis.__jbpQuickNavigation=true;
  const C=JbpQuickNavigation,owner=document.querySelector('meta[name="ajs-remote-user"]')?.content?.trim();if(!owner)return;
  const account=()=>document.querySelector('meta[name="ajs-remote-user"]')?.content?.trim(),cardsSelector='.ghx-issue[data-issue-key],.ghx-issue-compact[data-issue-key]',scrollSelectors=['#ghx-pool','#ghx-plan','#ghx-backlog','#ghx-work','#ghx-content-main'];
- let data={profile:C.empty(),recents:[],queue:[],views:[]},dialog,restoreCancelled=false,lastVisit='',lastURL=location.href;
+ let data={profile:C.empty(),recents:[],views:[]},dialog,restoreCancelled=false,lastVisit='',lastURL=location.href;
  const board=()=>new URL(location.href).searchParams.get('rapidView')||'';
  const isBoard=()=>location.pathname.endsWith('/secure/RapidBoard.jspa')&&/^\d+$/.test(board());
  async function send(m){if(account()!==owner)throw Error('Пользователь изменился. Перезагрузите Jira.');const r=await chrome.runtime.sendMessage({type:'quickNavigation',account:owner,board:board(),...m});if(account()!==owner)throw Error('Пользователь изменился. Перезагрузите Jira.');if(!r?.ok)throw Error(r?.error||'Связь с расширением недоступна.');return r.data;}
