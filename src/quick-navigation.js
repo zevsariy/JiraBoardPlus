@@ -41,8 +41,12 @@
  addEventListener('keydown',e=>{if(C.matchesShortcut(e,data.profile.shortcut)&&!e.composedPath().some(n=>n.matches?.('input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox],dialog[open]'))){e.preventDefault();e.stopImmediatePropagation();void open().catch(err=>{status.textContent=err.message;});}},true);
  for(const type of ['wheel','pointerdown','keydown'])addEventListener(type,()=>{restoreCancelled=true;},{capture:true,passive:true});
  document.addEventListener('click',e=>{const a=e.composedPath().find(n=>n.tagName==='A'&&n.href);if(a&&isBoard()){try{const u=new URL(a.href);if(u.origin===location.origin&&/\/browse\/[A-Z][A-Z0-9_]*-\d+$/.test(u.pathname))void savePosition().catch(()=>{});}catch{}}},true);
- let queued=false;function changed(){queued=false;if(account()!==owner){close();host.remove();return;}if(location.href!==lastURL){lastURL=location.href;lastVisit='';}void visit().catch(()=>{});}
- new MutationObserver(records=>{if(!queued&&records.some(m=>{const n=m.target.nodeType===3?m.target.parentElement:m.target;return n.closest?.('#issuekey-val,#key-val,#summary-val,#ghx-detail-view')||[...m.addedNodes].some(n=>n.nodeType===1&&(n.matches?.('#issuekey-val,#key-val,#summary-val,#ghx-detail-view')||n.querySelector?.('#issuekey-val,#key-val,#summary-val,#ghx-detail-view')));})){queued=true;requestAnimationFrame(changed);}}).observe(document.body,{subtree:true,childList:true,characterData:true});
+ let queued=false;function changed(){queued=false;if(account()!==owner){close();host.remove();return;}if(document.hidden)return;if(location.href!==lastURL){lastURL=location.href;lastVisit='';}void visit().catch(()=>{});}
+ const identitySelector='#issuekey-val,#key-val,#summary-val';
+ // Comments and activity inside the detail panel do not change navigation history.
+ // Still detect identity text edits and an entire panel inserted by Jira.
+ new MutationObserver(records=>{if(!queued&&!document.hidden&&records.some(m=>{const n=m.target.nodeType===3?m.target.parentElement:m.target;return n?.closest?.(identitySelector)||[...m.addedNodes,...m.removedNodes].some(n=>n.nodeType===1&&(n.matches?.(identitySelector)||n.querySelector?.(identitySelector)));})){queued=true;requestAnimationFrame(changed);}}).observe(document.body,{subtree:true,childList:true,characterData:true});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)changed();});
  addEventListener('popstate',()=>{changed();restoreCancelled=false;void restore().catch(()=>{});});addEventListener('pageshow',e=>{if(e.persisted){restoreCancelled=false;void restore().catch(()=>{});}});addEventListener('focus',()=>{void send({op:'get'}).then(v=>{data=v;changed();}).catch(()=>{if(account()!==owner){close();host.remove();}});});
  void send({op:'get'}).then(async v=>{data=v;await visit();await restore();}).catch(e=>{status.textContent=e.message;});
 })();
