@@ -1,20 +1,51 @@
 const {chromium}=require('playwright'),path=require('node:path'),assert=require('node:assert/strict');
 require('../src/composer-core.js');require('../src/issue-assistant-core.js');require('../src/issue-assistant-worker.js');
 (async()=>{const browser=await chromium.launch({channel:process.env.JBP_TEST_CHANNEL||'chromium',headless:true});try{
- const ctx=await browser.newContext(),errors=[],calls=[],all={jbpReportsV1:{baseUrl:'https://jira.example/jira'},jbpAI:{enabled:true,endpoint:'https://model.example/v1',model:'demo'}},base=all.jbpReportsV1.baseUrl;let keyNode='issuekey-val',unknown=false,slow=false,rejectAI,draftFailure=false,composer={drafts:[],templates:[{id:'t',name:'Bug check',project:'D',issueType:'Bug',criteria:'Reproduce and verify'}]};
- global.chrome={runtime:{id:'extension',getURL:p=>'chrome-extension://extension/'+p},storage:{local:{get:async keys=>Object.fromEntries((Array.isArray(keys)?keys:[keys]).map(k=>[k,structuredClone(all[k])]))}}};global.JbpConnection={from:x=>x};global.aiMessage=async m=>{calls.push({ai:m});if(slow)return new Promise((resolve,reject)=>{rejectAI=reject;});return {text:'<img src=x onerror=alert(1)>\nНужно уточнить результат.',truncated:false};};global.JbpNetwork={fetch:async(url,o)=>{calls.push({url,o});if(url.endsWith('/myself'))return Response.json({name:'alice'});if(url.includes('?fields='))return Response.json({key:'D-1',fields:{summary:'Full title',description:'Full text',issuetype:{name:'Bug'},project:{key:'D'}}});if(unknown)throw Error('lost');return Response.json({id:'321'});}};
- let chain=Promise.resolve();const tx=fn=>{const r=chain.then(()=>fn({set:async v=>Object.assign(all,structuredClone(v))}));chain=r.catch(()=>{});return r;};
- await ctx.exposeBinding('assistantRPC',async({page},m)=>{try{let data;if(m.type==='aiGet')data=all.jbpAI;else if(m.type==='composer'){if(m.op==='get')data=composer;else {if(draftFailure)throw Error('Draft quota');composer=JbpComposer.change(composer,m);data=composer;}}else if(m.type==='aiCancel'){rejectAI?.(Error('Analysis canceled'));data=true;}else data=await JbpIssueAssistantWorker.handle(m,{id:'extension',frameId:0,tab:{id:1},url:page.url()},base,tx);return {ok:true,data};}catch(e){return {ok:false,error:e.message};}});
+ const ctx=await browser.newContext(),errors=[],calls=[],all={jbpReportsV1:{baseUrl:'https://jira.example/jira'},jbpAI:{enabled:true,endpoint:'https://model.example/v1',model:'demo'}},base=all.jbpReportsV1.baseUrl;let keyNode='issuekey-val',unknown=false,slow=false,rejectAI,draftFailure=false,aiHook,cancelRelease,failResultSave=false,truncated=false,composer={drafts:[],templates:[{id:'t',name:'Bug check',project:'D',issueType:'Bug',criteria:'Reproduce and verify'}]};
+ global.chrome={runtime:{id:'extension',getURL:p=>'chrome-extension://extension/'+p},storage:{local:{get:async keys=>Object.fromEntries((Array.isArray(keys)?keys:[keys]).map(k=>[k,structuredClone(all[k])]))}}};global.JbpConnection={from:x=>x};global.aiMessage=async m=>{calls.push({ai:m});if(slow)return new Promise((resolve,reject)=>{rejectAI=reject;});await aiHook?.();return {text:'<img src=x onerror=alert(1)>\nНужно уточнить результат.',truncated};};global.JbpNetwork={fetch:async(url,o)=>{calls.push({url,o});if(url.endsWith('/myself'))return Response.json({name:'alice'});if(url.includes('?fields='))return Response.json({key:'D-1',fields:{summary:'Full title',description:'Full text',issuetype:{name:'Bug'},project:{key:'D'}}});if(unknown)throw Error('lost');return Response.json({id:'321'});}};
+ let chain=Promise.resolve();const tx=fn=>{const r=chain.then(()=>fn({set:async v=>{if(failResultSave&&Object.values(v).some(s=>s.items?.some(r=>r.state==='ready')))throw Error('Storage full');Object.assign(all,structuredClone(v));}}));chain=r.catch(()=>{});return r;};
+ await ctx.exposeBinding('assistantRPC',async({page},m)=>{try{let data;if(m.type==='aiGet')data=all.jbpAI;else if(m.type==='composer'){if(m.op==='get')data=composer;else {if(draftFailure)throw Error('Draft quota');composer=JbpComposer.change(composer,m);data=composer;}}else if(m.type==='aiCancel'){cancelRelease?.();rejectAI?.(Error('Analysis canceled'));data=true;}else data=await JbpIssueAssistantWorker.handle(m,{id:'extension',frameId:0,tab:{id:1},url:page.url()},base,tx);return {ok:true,data};}catch(e){return {ok:false,error:e.message};}});
  await ctx.addInitScript(()=>{globalThis.chrome={runtime:{sendMessage:m=>assistantRPC(m)}};});
  await ctx.route('**/*',r=>{assert.equal(r.request().resourceType(),'document','No automatic network requests');return r.fulfill({contentType:'text/html',body:'<meta charset="utf-8"><meta name="ajs-remote-user" content="alice"><span id="'+keyNode+'">D-1</span><h1 id="summary-val">Page title</h1><span id="type-val">Bug</span><div id="description-val">Page description</div>'});});
- const p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));async function boot(node='issuekey-val'){keyNode=node;await p.goto(base+'/browse/D-1');for(const file of ['ui-theme','jira-theme','composer-core','issue-assistant-core','issue-assistant'])await p.addScriptTag({path:path.join(__dirname,'../src/'+file+'.js')});}
- await boot();assert.equal(calls.length,0);const open=async()=>{await p.getByRole('button',{name:'Проверить описание через ИИ',exact:true}).click();await p.getByText('Сетевые запросы ещё не выполнялись.').waitFor();};await open();assert.equal(calls.length,0);
+ const p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));async function boot(node='issuekey-val',hub=false){keyNode=node;await p.goto(base+'/browse/D-1');for(const file of [...(hub?['compact-panel']:[]),'ui-theme','jira-theme','composer-core','issue-assistant-core','issue-assistant'])await p.addScriptTag({path:path.join(__dirname,'../src/'+file+'.js')});}
+ await boot();assert.equal(calls.length,0);const open=async(advanced=true)=>{await p.getByRole('button',{name:'Анализ ИИ',exact:true}).click();await p.getByText('Готово к анализу.').waitFor();if(advanced)await p.getByText('Данные, настройки анализа и история',{exact:true}).click();};
+ await open(false);
+ const settingsBefore=JSON.stringify(all.jbpAI);
+ assert.equal(await p.getByLabel('Я проверил данные и разрешаю отправить их указанному серверу',{exact:true}).isVisible(),false);
+ assert.equal(await p.getByRole('button',{name:'Отправить в ИИ',exact:true}).isVisible(),false);
+ await p.screenshot({path:path.join(__dirname,'../test-output/assistant-simple-start.png')});
+ await p.getByRole('button',{name:'Анализировать и добавить комментарий',exact:true}).click();
+ await p.getByRole('link',{name:'Открыть комментарий в Jira',exact:true}).waitFor();
+ assert.equal(calls.filter(x=>x.ai).length,1);assert.equal(calls.filter(x=>x.o?.method==='POST').length,1);
+ assert.ok(JSON.parse(calls.find(x=>x.o?.method==='POST').o.body).body.endsWith(JbpIssueAssistant.marker));
+ assert.equal(JSON.stringify(all.jbpAI),settingsBefore);assert.equal(await p.locator('#description-val').innerText(),'Page description');
+ assert.equal(await p.getByRole('button',{name:'Анализировать и добавить комментарий',exact:true}).isVisible(),false);
+ await p.screenshot({path:path.join(__dirname,'../test-output/assistant-simple-result.png')});
+ await p.getByRole('button',{name:'Закрыть',exact:true}).click();
+ all[JbpIssueAssistant.key(base,'alice')].items=[];calls.length=0;
+ await open(false);await p.getByLabel('Действие',{exact:true}).selectOption('rewrite');
+ await p.getByRole('button',{name:'Предложить описание и добавить комментарий',exact:true}).click();
+ await p.getByRole('link',{name:'Открыть комментарий в Jira',exact:true}).waitFor();
+ assert.equal(JSON.parse(calls.find(x=>x.ai).ai.payload).task,'rewrite');assert.equal(calls.filter(x=>x.o?.method==='POST').length,1);
+ await p.getByRole('button',{name:'Закрыть',exact:true}).click();all[JbpIssueAssistant.key(base,'alice')].items=[];calls.length=0;
+ for(const failure of ['truncated','changed','cancel','storage']){
+  await open(false);truncated=failure==='truncated';aiHook=failure==='changed'?()=>p.locator('#description-val').evaluate(el=>el.textContent='Changed during analysis'):failure==='cancel'?()=>new Promise(resolve=>{cancelRelease=resolve;}):undefined;failResultSave=failure==='storage';
+  await p.getByRole('button',{name:'Анализировать и добавить комментарий',exact:true}).click();
+  if(failure==='cancel')await p.getByRole('button',{name:'Отменить анализ',exact:true}).click();
+  await p.getByText({truncated:'Ответ обрезан моделью. Публикация остановлена: проверьте текст.',changed:'Контекст изменился или его актуальность неизвестна. Ответ сохранён; проверьте его перед публикацией.',cancel:'Публикация отменена. Полученный ответ сохранён локально.',storage:'Ответ не сохранён. Публикация остановлена; скопируйте текст.'}[failure],{exact:true}).waitFor();
+  assert.equal(calls.filter(x=>x.o?.method==='POST').length,0,'Incomplete or stale results must never auto-publish');
+  assert.equal(await p.getByLabel('Текст комментария',{exact:true}).isVisible(),true);
+  await p.getByRole('button',{name:'Закрыть',exact:true}).click();
+  await p.locator('#description-val').evaluate(el=>el.textContent='Page description');
+  all[JbpIssueAssistant.key(base,'alice')].items=[];calls.length=0;truncated=false;aiHook=undefined;cancelRelease=undefined;failResultSave=false;
+ }
+ await open();assert.equal(calls.length,0);
  await p.getByLabel('Критерии из личного шаблона',{exact:true}).selectOption('t');assert.equal(await p.getByLabel('Критерии проверки',{exact:true}).inputValue(),'Reproduce and verify');
  await p.getByRole('button',{name:'Отправить в ИИ',exact:true}).click();await p.getByText('Проверьте данные и разрешите отправку.').waitFor();assert.equal(calls.length,0);
  await p.getByLabel('Я проверил данные и разрешаю отправить их указанному серверу',{exact:true}).check();await p.getByRole('button',{name:'Отправить в ИИ',exact:true}).click();await p.getByText('Ответ сохранён локально. Проверьте текст перед публикацией.').waitFor();assert.equal(calls.length,1);assert.equal(JSON.parse(calls[0].ai.payload).issue.description,'Page description');assert.equal(await p.locator('img').count(),0);
  await p.getByLabel('Текст комментария',{exact:true}).fill('Edited without AI marker');await p.getByRole('button',{name:'Сохранить правки локально',exact:true}).click();await p.getByText('Правки сохранены локально.').waitFor();await p.getByRole('button',{name:'Закрыть',exact:true}).click();
  await boot();await open();const id=all[JbpIssueAssistant.key(base,'alice')].items[0].id;await p.getByLabel('Сохранённый результат',{exact:true}).selectOption(id);assert.equal(await p.getByLabel('Текст комментария',{exact:true}).inputValue(),'Edited without AI marker');
- await p.getByRole('button',{name:'Опубликовать комментарий от моего имени',exact:true}).click();await p.getByText('Комментарий опубликован. Обновите страницу Jira для просмотра.').waitFor();assert.equal(calls.filter(x=>x.o?.method==='POST').length,1);assert.ok(JSON.parse(calls.find(x=>x.o?.method==='POST').o.body).body.endsWith(JbpIssueAssistant.marker));assert.equal(await p.getByRole('button',{name:'Опубликовать комментарий от моего имени',exact:true}).isDisabled(),true);assert.equal(await p.locator('#description-val').innerText(),'Page description');
+ await p.getByRole('button',{name:'Опубликовать комментарий от моего имени',exact:true}).click();await p.getByText('Комментарий опубликован.').waitFor();assert.equal(calls.filter(x=>x.o?.method==='POST').length,1);assert.ok(JSON.parse(calls.find(x=>x.o?.method==='POST').o.body).body.endsWith(JbpIssueAssistant.marker));assert.equal(await p.getByRole('button',{name:'Опубликовать комментарий от моего имени',exact:true}).isDisabled(),true);assert.equal(await p.locator('#description-val').innerText(),'Page description');
  await p.getByRole('button',{name:'Прочитать полное описание из Jira',exact:true}).click();await p.getByText('Поля прочитаны вручную. Проверьте данные перед отправкой.').waitFor();assert.equal(calls.length,5);
  await p.getByLabel('Действие',{exact:true}).selectOption('rewrite');await p.getByLabel('Я проверил данные и разрешаю отправить их указанному серверу',{exact:true}).check();await p.getByRole('button',{name:'Отправить в ИИ',exact:true}).click();await p.getByText('Ответ сохранён локально. Проверьте текст перед публикацией.').waitFor();assert.equal(JSON.parse(calls.findLast(x=>x.ai).ai.payload).task,'rewrite');unknown=true;
  await p.getByRole('button',{name:'Опубликовать комментарий от моего имени',exact:true}).click();await p.getByText('Результат публикации неизвестен. Проверьте комментарии Jira; повторная отправка заблокирована.').waitFor();assert.equal(await p.getByRole('button',{name:'Опубликовать комментарий от моего имени',exact:true}).isDisabled(),true);
@@ -32,6 +63,19 @@ require('../src/composer-core.js');require('../src/issue-assistant-core.js');req
   ['<div class="user-content-block"><p>Actual requirement</p><em>Click to add description</em></div>','Actual requirement'],
  ]){await p.locator('#description-val').evaluate((el,html)=>el.innerHTML=html,html);await open();const preview=JSON.parse(await p.locator('dialog pre').first().innerText());if(expected==='Actual requirement')assert.match(preview.description,/Actual requirement/);else assert.equal(preview.description,expected);await p.getByRole('button',{name:'Закрыть',exact:true}).click();}
  assert.equal(calls.length,beforePlaceholder,'Preview placeholder checks must not call Jira or AI');
- await p.evaluate(()=>document.getElementById('key-val').textContent='D-2');await p.getByRole('button',{name:'Проверить описание через ИИ',exact:true}).waitFor({state:'hidden',timeout:2000});assert.deepEqual(errors,[]);
+ await p.evaluate(()=>document.getElementById('key-val').textContent='D-2');await p.getByRole('button',{name:'Анализ ИИ',exact:true}).waitFor({state:'hidden',timeout:2000});assert.deepEqual(errors,[]);
+ await boot('key-val',true);const beforeHub=calls.length;
+ await p.getByRole('button',{name:'JBP',exact:true}).click();
+ await p.getByRole('button',{name:'Анализ ИИ',exact:true}).click();
+ await p.getByText('Готово к анализу.',{exact:true}).waitFor();
+ assert.equal(calls.length,beforeHub,'JBP entry opens directly without a request');
+ const visible=[];for(const b of await p.locator('dialog').getByRole('button').all())if(await b.isVisible())visible.push(await b.innerText());
+ assert.deepEqual(visible,['Закрыть','Анализировать и добавить комментарий']);
+ await p.setViewportSize({width:375,height:800});
+ assert.ok(await p.locator('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Simple dialog has no horizontal scrolling');
+ await p.screenshot({path:path.join(__dirname,'../test-output/assistant-simple-mobile.png')});
+ await p.locator('dialog').press('Escape');await p.locator('dialog').waitFor({state:'detached'});
+ assert.equal(await p.getByRole('button',{name:'JBP',exact:true}).evaluate(el=>el.getRootNode().activeElement===el),true,'Escape returns focus to JBP');
+ assert.equal(calls.length,beforeHub);assert.deepEqual(errors,[]);
  console.log('Issue assistant OK: explicit consent, scoped criteria, page/full context, editable saved results, reload recovery, mandatory marker, identity, no duplicate after unknown POST, mobile and no background requests.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

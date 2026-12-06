@@ -30,9 +30,16 @@ const {chromium}=require('playwright'),path=require('node:path'),fs=require('nod
  const board=await context.newPage();await board.route('https://jira.example/**',r=>r.fulfill({contentType:'text/html',body:'<meta charset="utf-8"><div class="ghx-issue" data-issue-key="DEMO-1">Task</div><div style="display:none" class="ghx-issue" data-issue-key="DEMO-2">Hidden</div>'}));
  await board.goto('https://jira.example/secure/RapidBoard.jspa?view=work&rapidView=1');
  await board.evaluate(()=>{const original=Element.prototype.attachShadow;globalThis.roots=[];Element.prototype.attachShadow=function(o){const r=original.call(this,o);roots.push(r);return r;};globalThis.chrome={runtime:{onMessage:{addListener(f){globalThis.changePrefs=f;}},sendMessage:async m=>{if(m.type==='aiGet')return{ok:true,data:{enabled:true,board:true,endpoint:'https://llm.example/v1',model:'demo'}};if(m.type==='boardPrefsGet')return{ok:true,data:{visuals:true}};if(m.type==='aiBoardData'){globalThis.sentKeys=m.keys;return{ok:true,data:{issues:m.keys.map(key=>({key}))}};}}}};});
- for(const f of ['vendor/marked.umd.js','ai-markdown.js','ai-ui.js','ai-board.js'])await board.addScriptTag({content:fs.readFileSync(path.join(__dirname,'../src',f),'utf8')});
- await board.waitForFunction(()=>roots[0]?.querySelector('button'));await board.evaluate(()=>roots[0].querySelector('button').click());await board.waitForFunction(()=>globalThis.sentKeys);assert.deepEqual(await board.evaluate(()=>sentKeys),['DEMO-1']);
- await board.evaluate(()=>{roots[1].getElementById('close').click();changePrefs({type:'boardPrefsChanged',prefs:{visuals:false}});});assert.equal(await board.evaluate(()=>roots[0].host.isConnected),false);
+ for(const f of ['compact-panel.js','vendor/marked.umd.js','ai-markdown.js','ai-ui.js','ai-board.js'])await board.addScriptTag({content:fs.readFileSync(path.join(__dirname,'../src',f),'utf8')});
+ await board.getByRole('button',{name:'JBP',exact:true}).waitFor();
+ assert.equal(await board.getByRole('button',{name:'Анализ доски через ИИ',exact:true}).isVisible(),false,'Board AI stays inside JBP');
+ await board.getByRole('button',{name:'JBP',exact:true}).click();
+ await board.getByRole('button',{name:'Анализ доски через ИИ',exact:true}).click();
+ await board.waitForFunction(()=>globalThis.sentKeys);assert.deepEqual(await board.evaluate(()=>sentKeys),['DEMO-1']);
+ await board.evaluate(()=>roots.find(r=>r.querySelector('dialog')).getElementById('close').click());
+ assert.equal(await board.getByRole('button',{name:'JBP',exact:true}).evaluate(el=>el.getRootNode().activeElement===el),true);
+ await board.evaluate(()=>changePrefs({type:'boardPrefsChanged',prefs:{visuals:false}}));
+ assert.equal(await board.locator('[data-jbp-ai-board]').count(),0);
  console.log('AI browser OK: actual extension startup, settings, masked secret, explicit send, modal response, safe text, close.');
  }finally{await context.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

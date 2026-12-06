@@ -8,9 +8,9 @@
   const visible=route&&config?.enabled&&config.board&&prefs?.visuals;
   if(!visible){host?.remove();host=null;return;}
   if(host?.isConnected)return;
-  host=document.createElement('div');host.style.cssText='position:fixed;right:20px;bottom:20px;z-index:2000';
-  const root=host.attachShadow({mode:'closed'}),button=document.createElement('button');
-  button.textContent='Анализ доски через ИИ';button.className='primary';root.append(button);globalThis.JbpUI?.mount(root,true);document.documentElement.append(host);
+  host=document.createElement('div');host.dataset.jbpAiBoard='';
+  const root=host.attachShadow({mode:'open'}),button=document.createElement('button');
+  button.textContent='Анализ доски через ИИ';button.className='primary';root.append(button);globalThis.JbpUI?.mount(root,true);document.body.append(host);globalThis.JbpCompactPanel?.registerToolbar(host);
   button.onclick=()=>JbpAIUI.open('board',()=>{
    const cards=[...document.querySelectorAll('.ghx-issue[data-issue-key], .ghx-issue-compact[data-issue-key]')].filter(n=>n.getClientRects().length);
    return JbpAIUI.send('aiBoardData',{keys:[...new Set(cards.map(n=>n.dataset.issueKey))]});

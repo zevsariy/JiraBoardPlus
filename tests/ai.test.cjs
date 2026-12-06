@@ -1,5 +1,14 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 require('../src/ai-core.js');
+test('AI task instructions separate concise comments, usable descriptions and evidence-based reports',()=>{
+ const review=JbpAI.instructions('issue',{task:'review'}),rewrite=JbpAI.instructions('issue',{task:'rewrite'});
+ assert.match(review,/не более 5/);assert.match(review,/1800/);assert.match(review,/не придумывай замечания/);
+ assert.match(rewrite,/ТОЛЬКО текст описания/);assert.match(rewrite,/без вступления/);assert.match(rewrite,/Bug/);assert.match(rewrite,/Epic/);
+ for(const rule of [review,rewrite,JbpAI.instructions('board',{mode:'kanban'}),JbpAI.instructions('sprint',{mode:'scrum'}),JbpAI.instructions('roadmap'),...['metrics','changes','description','jql'].map(task=>JbpAI.instructions('board',{mode:'control',task}))])assert.match(rule,/недоверенные данные/);
+ assert.match(JbpAI.instructions('board',{mode:'kanban'}),/Не требуй спринтов/);
+ assert.match(JbpAI.instructions('board',{mode:'control',task:'changes'}),/не означает удаление/);
+ assert.match(JbpAI.instructions('board',{mode:'control',task:'jql'}),/не выполняется автоматически/);
+});
 test('AI root endpoints use a single separator without changing custom paths',()=>{
  for(const url of ['https://llm.example','https://llm.example/','https://llm.example//chat/completions'])assert.equal(JbpAI.endpoint(url),'https://llm.example/chat/completions');
  assert.equal(JbpAI.endpoint('https://llm.example/gateway//v1/'),'https://llm.example/gateway//v1/chat/completions');
@@ -19,7 +28,7 @@ test('AI worker guards sender, secrets, toggles, failures and cancellation; requ
  await assert.rejects(call({type:'aiSave',config:{} }));await assert.rejects(call({type:'aiGet'},{id:'evil',url:native.url}));
  const board=await call({type:'aiBoardData',keys:['DEMO-1']});assert.equal(board.issues[0].originalEstimateHours,2);assert.equal(board.issues[0].blockers[0].status,'Done');assert.equal(JSON.stringify(board).includes('PRIVATE DESCRIPTION'),false);await assert.rejects(call({type:'aiBoardData',keys:['DEMO-1) OR project=OTHER']}));
  const msg={type:'aiAnalyze',scope:'sprint',id:'1',destination:{endpoint:'https://llm.example/v1',model:'demo'},payload:'{"issues":[]}'};
- assert.equal((await call(msg)).text,'Analysis');await assert.rejects(call({...msg,destination:{endpoint:'https://different.example',model:'demo'}}),/изменилось/);const req=calls[0];assert.equal(req.o.credentials,'omit');assert.equal(req.o.redirect,'error');assert.equal(req.o.headers.Authorization,'Bearer secret');assert.equal(JSON.parse(req.o.body).messages[0].content,'Custom');
+ assert.equal((await call(msg)).text,'Analysis');await assert.rejects(call({...msg,destination:{endpoint:'https://different.example',model:'demo'}}),/изменилось/);const req=calls[0];assert.equal(req.o.credentials,'omit');assert.equal(req.o.redirect,'error');assert.equal(req.o.headers.Authorization,'Bearer secret');assert.equal(JSON.parse(req.o.body).messages[0].content,'Custom');assert.equal(JSON.parse(req.o.body).messages[1].role,'system');assert.equal(JSON.parse(req.o.body).messages[2].role,'user');assert.equal(JSON.parse(req.o.body).messages[2].content,'Снимок данных JSON:\n'+msg.payload);assert.equal(state.jbpAI.prompt,'Custom');
  const originalEndpoint=state.jbpAI.endpoint;state.jbpAI.endpoint='https://llm.example//chat/completions';const beforeRoot=structuredClone(state);
  await call({...msg,destination:{...msg.destination,endpoint:state.jbpAI.endpoint}});
  assert.equal(calls.at(-1).u,'https://llm.example/chat/completions');assert.deepEqual(state,beforeRoot,'Request normalization must not rewrite stored settings');state.jbpAI.endpoint=originalEndpoint;
