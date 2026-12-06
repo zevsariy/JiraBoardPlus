@@ -9,13 +9,24 @@
  mount(bar,'Личная очередь',()=>send({op:'open',observations:[...document.querySelectorAll(selector)].slice(0,100).map(c=>({key:c.dataset.issueKey,values:values(c)}))}));
  function issueKey(){return new URL(location.href).searchParams.get('selectedIssue')||location.pathname.match(/\/browse\/([A-Z][A-Z0-9_]*-\d+)/)?.[1];}
  mount(bar,'Закрепить открытую задачу',async status=>{const key=issueKey();if(!valid(key))throw Error('Откройте задачу или закрепите карточку.');await send({op:'pin',key,values:{}});status.textContent='В очереди';});
- const controlsQueue=new Set(),observed=new WeakSet();let controlsTimer,held=false;
+ const controlsQueue=new Set(),watchQueue=new Set(),observed=new WeakSet();let controlsTimer,watchTimer,held=false;
  const viewport=new IntersectionObserver(entries=>{
   for(const entry of entries)if(entry.isIntersecting&&entry.target.isConnected)controlsQueue.add(entry.target);
   scheduleControls();
  },{rootMargin:'240px'});
  function watchCard(card){if(observed.has(card)||card.querySelector('[data-jbp-attention]')||!valid(card.dataset.issueKey))return;observed.add(card);viewport.observe(card);}
- function forgetCard(card){viewport.unobserve(card);observed.delete(card);controlsQueue.delete(card);}
+ function forgetCard(card){viewport.unobserve(card);observed.delete(card);controlsQueue.delete(card);watchQueue.delete(card);}
+
+ function scheduleWatch(){if(!watchTimer&&watchQueue.size&&!document.hidden&&!held)watchTimer=setTimeout(drainWatch,0);}
+ function drainWatch(){
+  watchTimer=null;if(account()!==owner){scan();return;}if(document.hidden||held)return;
+  const start=performance.now();let count=0;
+  while(watchQueue.size&&count<150&&performance.now()-start<4){
+   const card=watchQueue.values().next().value;watchQueue.delete(card);count++;
+   if(card.isConnected)watchCard(card);
+  }
+  scheduleWatch();
+ }
 
  function scheduleControls(){if(!controlsTimer&&controlsQueue.size&&!document.hidden&&!held)controlsTimer=setTimeout(drainControls,0);}
  function drainControls(){
@@ -31,13 +42,15 @@
   scheduleControls();
  }
  function scan(){
-  if(account()!==owner){clearTimeout(controlsTimer);controlsTimer=null;controlsQueue.clear();viewport.disconnect();bar.remove();document.querySelectorAll('[data-jbp-attention]').forEach(n=>n.remove());return;}
+  if(account()!==owner){clearTimeout(controlsTimer);clearTimeout(watchTimer);controlsTimer=watchTimer=null;controlsQueue.clear();watchQueue.clear();viewport.disconnect();bar.remove();document.querySelectorAll('[data-jbp-attention]').forEach(n=>n.remove());return;}
+  if(document.hidden)return;
   for(const card of controlsQueue)if(!card.isConnected)controlsQueue.delete(card);
-  document.querySelectorAll(selector).forEach(watchCard);
-  scheduleControls();
+  for(const card of watchQueue)if(!card.isConnected)watchQueue.delete(card);
+  document.querySelectorAll(selector).forEach(card=>{if(!observed.has(card))watchQueue.add(card);});
+  scheduleControls();scheduleWatch();
  }
  const hold=e=>{if(e.target.closest?.(selector))held=true;};
- const release=()=>{held=false;scheduleControls();};
+ const release=()=>{held=false;scheduleControls();scheduleWatch();};
  for(const type of ['pointerdown','mousedown','dragstart'])document.addEventListener(type,hold,true);
  for(const type of ['pointerup','pointercancel','mouseup','dragend','drop'])document.addEventListener(type,release,true);
  addEventListener('blur',release);
