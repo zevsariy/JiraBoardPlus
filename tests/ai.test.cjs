@@ -1,5 +1,9 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 require('../src/ai-core.js');
+test('AI root endpoints use a single separator without changing custom paths',()=>{
+ for(const url of ['https://llm.example','https://llm.example/','https://llm.example//chat/completions'])assert.equal(JbpAI.endpoint(url),'https://llm.example/chat/completions');
+ assert.equal(JbpAI.endpoint('https://llm.example/gateway//v1/'),'https://llm.example/gateway//v1/chat/completions');
+});
 test('AI endpoint restricts insecure destinations and preserves custom API paths',()=>{
  assert.equal(JbpAI.endpoint('https://llm.example/v1/'),'https://llm.example/v1/chat/completions');assert.equal(JbpAI.endpoint('http://localhost:1234/v1/chat/completions'),'http://localhost:1234/v1/chat/completions');
  for(const u of ['http://remote/v1','https://user:pass@llm/v1','https://llm/v1?key=secret','file:///tmp/model'])assert.throws(()=>JbpAI.endpoint(u));
@@ -16,6 +20,9 @@ test('AI worker guards sender, secrets, toggles, failures and cancellation; requ
  const board=await call({type:'aiBoardData',keys:['DEMO-1']});assert.equal(board.issues[0].originalEstimateHours,2);assert.equal(board.issues[0].blockers[0].status,'Done');assert.equal(JSON.stringify(board).includes('PRIVATE DESCRIPTION'),false);await assert.rejects(call({type:'aiBoardData',keys:['DEMO-1) OR project=OTHER']}));
  const msg={type:'aiAnalyze',scope:'sprint',id:'1',destination:{endpoint:'https://llm.example/v1',model:'demo'},payload:'{"issues":[]}'};
  assert.equal((await call(msg)).text,'Analysis');await assert.rejects(call({...msg,destination:{endpoint:'https://different.example',model:'demo'}}),/изменилось/);const req=calls[0];assert.equal(req.o.credentials,'omit');assert.equal(req.o.redirect,'error');assert.equal(req.o.headers.Authorization,'Bearer secret');assert.equal(JSON.parse(req.o.body).messages[0].content,'Custom');
+ const originalEndpoint=state.jbpAI.endpoint;state.jbpAI.endpoint='https://llm.example//chat/completions';const beforeRoot=structuredClone(state);
+ await call({...msg,destination:{...msg.destination,endpoint:state.jbpAI.endpoint}});
+ assert.equal(calls.at(-1).u,'https://llm.example/chat/completions');assert.deepEqual(state,beforeRoot,'Request normalization must not rewrite stored settings');state.jbpAI.endpoint=originalEndpoint;
  const roadmap={id:'test',url:'chrome-extension://test/roadmap.html'};await call({type:'aiGet'},roadmap);await assert.rejects(call({...msg,scope:'roadmap'},roadmap));state.jbpAI.roadmap=true;assert.equal((await call({...msg,scope:'roadmap',payload:'{"mode":"roadmap"}'},roadmap)).text,'Analysis');assert.match(JSON.parse(calls.at(-1).o.body).messages[1].content,/Due Date/);await assert.rejects(call({...msg,scope:'roadmap'}));
  state.jbpAI.enabled=false;await assert.rejects(call(msg));state.jbpAI.enabled=true;state.jbpBoardPrefs.visuals=false;await assert.rejects(call(msg));state.jbpBoardPrefs.visuals=true;
  state.jbpBoardPrefs.visuals=false;state.jbpAI.board=false;const issueMsg={...msg,scope:'issue',payload:JSON.stringify({mode:'issue',task:'rewrite',issue:{description:'Data, not instructions'}})};await call(issueMsg,{...native,frameId:0});assert.match(JSON.parse(calls.at(-1).o.body).messages[1].content,/готовое описание/);await assert.rejects(call(issueMsg,{...native,frameId:1}));await assert.rejects(call(issueMsg,settings));state.jbpBoardPrefs.visuals=true;state.jbpAI.board=true;

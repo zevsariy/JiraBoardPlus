@@ -4,8 +4,10 @@ globalThis.JbpAI = (() => {
     let u; try { u=new URL(String(value).trim()); } catch { throw Error('Укажите URL API модели.'); }
     if(u.username||u.password||u.search||u.hash)throw Error('URL не должен содержать пароль, параметры или якорь.');
     if(u.protocol!=='https:' && !(u.protocol==='http:' && ['localhost','127.0.0.1','[::1]'].includes(u.hostname)))throw Error('Требуется HTTPS; HTTP разрешён только для localhost.');
-    u.pathname=u.pathname.replace(/\/+$/,'');
-    if(!u.pathname.endsWith('/chat/completions'))u.pathname+='/chat/completions';
+    let path=u.pathname.replace(/\/+$/,'');
+    // URL.pathname normalizes an empty assignment back to '/', so append before assigning.
+    if(path==='//chat/completions')path='/chat/completions';
+    u.pathname=path.endsWith('/chat/completions')?path:path+'/chat/completions';
     return u.href;
   }
   function config(raw,old={}) {
