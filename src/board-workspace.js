@@ -55,7 +55,10 @@
         const card=cards[job.index++];if(card.isConnected&&job.pool.contains(card))observeCard(card,false);count++;
       }
       if(job.index<cards.length)warmTimer=setTimeout(step,0);
-      else{warming=null;drawCards();}
+      else{
+        // Keep the final metadata slice separate from the atomic visibility/filter pass.
+        warmTimer=setTimeout(()=>{if(warming!==job)return;warmTimer=null;warming=null;drawCards();},0);
+      }
     };
     warmTimer=setTimeout(step,0);
   }
