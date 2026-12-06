@@ -41,9 +41,12 @@
   function name(value) { return value == null ? '' : typeof value === 'object' ? value.displayName ?? value.name ?? value.value ?? value.key ?? String(value.id ?? '') : String(value); }
   const cardFieldSelector = '.ghx-summary,.ghx-status,.ghx-avatar img,.ghx-type,[data-field-id],.ghx-parent-key,.ghx-epic-link';
   let cardMetadata = new WeakMap(), warming=null, warmTimer;
-  function metadataReady(card) {
-    const previous=cardMetadata.get(card),key=card.dataset.issueKey;
-    return previous&&previous.key===key&&previous.entry===cached.get(key)&&previous.field===prefs.teamField;
+  function snapshotCard(card) {
+    const key=card.dataset.issueKey;
+    return {card,key,entry:cached.get(key),previous:cardMetadata.get(card)};
+  }
+  function metadataReady({previous,key,entry}) {
+    return previous&&previous.key===key&&previous.entry===entry&&previous.field===prefs.teamField;
   }
   function warmMetadata(cards) {
     const job={pool,generation,cards,index:0};warming=job;
@@ -62,11 +65,11 @@
     };
     warmTimer=setTimeout(step,0);
   }
-  function observeCard(card,readVisibility=true) {
-    const key = card.dataset.issueKey, entry = cached.get(key), f = entry?.controlIssue?.fields || {};
-    const previous=cardMetadata.get(card);
+  function observeCard(card,readVisibility=true,snapshot=snapshotCard(card)) {
+    const {key,entry,previous}=snapshot;
     // Visibility is live; unchanged card fields do not need another subtree scan.
     if(previous&&previous.key===key&&previous.entry===entry&&previous.field===prefs.teamField)return {...previous.row,nativeVisible:readVisibility?!!card.getClientRects().length:undefined};
+    const f = entry?.controlIssue?.fields || {};
     const row = {key,card,nativeVisible:readVisibility?!!card.getClientRects().length:undefined,at:entry?.at,error:entry?.error};
     // Scan the subtree once; first matching nodes keep Jira's original DOM precedence.
     const nodes = [...card.querySelectorAll(cardFieldSelector)], first = selector => nodes.find(n=>n.matches(selector));
@@ -101,11 +104,11 @@
   function drawCards() {
     if(!pool||document.hidden||compact?.busy())return;
     if(warming)return;
-    const cards=[...pool.querySelectorAll(selector)].filter(n=>C.keyPattern.test(n.dataset.issueKey));
-    const missing=cards.filter(card=>!metadataReady(card));
+    const cards=[...pool.querySelectorAll(selector)].map(snapshotCard).filter(n=>C.keyPattern.test(n.key));
+    const missing=cards.filter(n=>!metadataReady(n)).map(n=>n.card);
     if(missing.length>150){warmMetadata(missing);return;}
     compact?.restoreFold();restoreCards();
-    records=cards.map(card=>observeCard(card));
+    records=cards.map(snapshot=>observeCard(snapshot.card,true,snapshot));
     const filtered=Object.values(filter).some(Boolean);
     let hidden=0,unknown=0,available=0;
     for(const row of records){
