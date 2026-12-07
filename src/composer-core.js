@@ -16,6 +16,7 @@ globalThis.JbpComposer = (() => {
    record={id:m.id,name:text(m.name,100).trim(),summary:text(m.summary,1000),description:text(m.description,100000),comment:text(m.comment,100000)};
    for(const [k,max] of [['project',100],['issueType',100],['criteria',10000]])record[k]=text(m[k]??previous?.[k]??'',max).trim();
    const definition=m.builder===undefined?previous?.builder:m.builder;if(definition!=null)record.builder=builder(definition,record);
+   const bindings=m.bindings===undefined?previous?.bindings:m.bindings;if(bindings!==undefined)record.bindings=fieldBindings(bindings);
    variables(record);
    if(!record.name)throw Error('Введите название шаблона.');
   }else throw Error('Неизвестная операция.');
@@ -25,8 +26,14 @@ globalThis.JbpComposer = (() => {
   if(JSON.stringify(state).length>4000000)throw Error('Локальная библиотека заполнена. Удалите ненужные записи.');
   return state;
  }
- function legacyVariables(t){const names=[...new Set([t.summary,t.description,t.comment].flatMap(v=>[...(v||'').matchAll(/\{\{([^{}\n]{1,80})\}\}/g)].map(m=>m[1].trim())))];if(names.length>30)throw Error('Не более 30 переменных.');return names;}
- function legacyExpand(t,values){const out={};for(const k of ['summary','description','comment'])out[k]=(t[k]||'').replace(/\{\{([^{}\n]{1,80})\}\}/g,(_,name)=>{const v=values[name.trim()];if(typeof v!=='string'||!v.trim())throw Error('Заполните переменную: '+name.trim());return text(v,5000);});for(const k of Object.keys(out))text(out[k],k==='summary'?1000:100000);return out;}
+ function fieldBindings(raw){
+  if(!Array.isArray(raw)||raw.length>50)throw Error('Не более 50 полей в шаблоне.');
+  const seen=new Set();return raw.map(b=>{if(!b||! /^(?:customfield_\d+|[a-zA-Z][a-zA-Z0-9_-]{0,99})$/.test(b.field)||['pid','project','issuetype','key','id','atl_token','comment','summary','description','password','attachment','__proto__','constructor','prototype'].includes(b.field)||seen.has(b.field))throw Error('Недопустимое или повторное поле шаблона.');seen.add(b.field);if(!['text','select','multi','checkbox','radio'].includes(b.kind))throw Error('Неизвестный тип поля шаблона.');if(!Array.isArray(b.values)||b.values.length>100||b.kind!=='multi'&&b.kind!=='checkbox'&&b.values.length>1)throw Error('Некорректные значения поля.');const out={field:b.field,label:text(b.label||b.field,200),kind:b.kind,values:b.values.map(v=>text(v,10000))};if(b.choices!==undefined){if(!Array.isArray(b.choices)||b.choices.length>100)throw Error('Некорректные варианты поля.');out.choices=b.choices.map(x=>({id:text(x.id,10000),text:text(x.text,10000)}));}return out;});
+ }
+ const sources=t=>[t.summary,t.description,t.comment,...fieldBindings(t.bindings||[]).flatMap(b=>b.values)];
+ function expandedBindings(t,render){return t.bindings===undefined?{}:{bindings:fieldBindings(t.bindings).map(b=>({...b,values:b.values.map(v=>text(render(v),10000))}))};}
+ function legacyVariables(t){const names=[...new Set(sources(t).flatMap(v=>[...(v||'').matchAll(/\{\{([^{}\n]{1,80})\}\}/g)].map(m=>m[1].trim())))];if(names.length>30)throw Error('Не более 30 переменных.');return names;}
+ function legacyExpand(t,values){const out={};for(const k of ['summary','description','comment'])out[k]=(t[k]||'').replace(/\{\{([^{}\n]{1,80})\}\}/g,(_,name)=>{const v=values[name.trim()];if(typeof v!=='string'||!v.trim())throw Error('Заполните переменную: '+name.trim());return text(v,5000);});for(const k of Object.keys(out))text(out[k],k==='summary'?1000:100000);return {...out,...expandedBindings(t,s=>s.replace(/\{\{([^{}\n]{1,80})\}\}/g,(_,name)=>{const v=values[name.trim()];if(typeof v!=='string'||!v.trim())throw Error('Заполните переменную: '+name.trim());return text(v,5000);}))};}
  const matches=(t,c)=>['project','issueType'].every(k=>!t[k]||(c[k]||[]).some(v=>String(v).trim().toLocaleLowerCase()===t[k].toLocaleLowerCase()));
 
  const types=['text','multiline','number','date','select','boolean'];
@@ -57,7 +64,7 @@ globalThis.JbpComposer = (() => {
   const fm=new Map(fields.map(d=>[d.name,d]));if(fm.size!==fields.length)throw Error('Имена переменных должны быть уникальными.');
   const conditions=raw.conditions.map(c=>{if(!c||!['filled','equals'].includes(c.op))throw Error('Неизвестное условие.');const out={name:name(c.name),field:name(c.field),op:c.op,value:c.value??''},d=fm.get(out.field);if(!d)throw Error('Условие ссылается на неизвестную переменную: '+out.field);text(out.value,5000);if(c.op==='equals'){if(d.type==='boolean'){if(!['true','false'].includes(out.value))throw Error('Для переключателя используйте true или false.');}else value(d,out.value,true);}return out;});
   const cm=new Map(conditions.map(c=>[c.name,c]));if(cm.size!==conditions.length)throw Error('Имена условий должны быть уникальными.');
-  if(t)for(const k of ['summary','description','comment'])parse(t[k]||'',fm,cm);return {version:1,fields,conditions};
+  if(t)for(const source of sources(t))parse(source||'',fm,cm);return {version:1,fields,conditions};
  }
  function variables(t){if(!t.builder)return legacyVariables(t);return builder(t.builder,t).fields.map(d=>d.name);}
  function expand(t,values={}){
@@ -65,7 +72,7 @@ globalThis.JbpComposer = (() => {
   const read=(n,required)=>{const d=fm.get(n);return value(d,Object.hasOwn(values,n)?values[n]:d.defaultValue,required&&d.required);};
   const condition=n=>{const c=cm.get(n),v=read(c.field,true);return c.op==='filled'?(typeof v==='boolean'?v:String(v).trim()!==''):fm.get(c.field).type==='boolean'?v===(c.value==='true'):fm.get(c.field).type==='number'?v!==''&&Number(v)===Number(c.value):v===c.value;};
   const render=nodes=>nodes.map(n=>n.text!==undefined?n.text:n.condition?(condition(n.condition)?render(n.children):''):(v=>typeof v==='boolean'?(v?'Да':'Нет'):v)(read(n.variable,true))).join('');
-  for(const k of ['summary','description','comment'])out[k]=text(render(parse(t[k]||'',fm,cm).nodes),k==='summary'?1000:100000);return out;
+  for(const k of ['summary','description','comment'])out[k]=text(render(parse(t[k]||'',fm,cm).nodes),k==='summary'?1000:100000);return {...out,...expandedBindings(t,s=>render(parse(s,fm,cm).nodes))};
  }
  function preset(kind){
   const f=(name,type='text',required=true,extra={})=>({name,type,required,help:'',example:'',defaultValue:type==='boolean'?false:'',...extra});
@@ -75,5 +82,5 @@ globalThis.JbpComposer = (() => {
   else if(kind==='Epic'){common.builder.fields.push(f('Цель','multiline'),f('Результат','multiline'),f('Границы','multiline'),f('Условия завершения','multiline'));common.description='Цель\n{{Цель}}\n\nОжидаемый результат\n{{Результат}}\n\nГраницы\n{{Границы}}\n\nУсловия завершения\n{{Условия завершения}}';common.criteria='Цель, ожидаемый результат, границы, зависимости и условия завершения.';}
   else throw Error('Неизвестная заготовка.');return common;
  }
- return {key,change,variables,expand,matches,builder,preset,types};
+ return {key,change,variables,expand,matches,builder,preset,types,fieldBindings};
 })();
