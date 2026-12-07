@@ -2,7 +2,7 @@ globalThis.JbpSettingsMount=function(document,chrome=globalThis.chrome,window=gl
 
   if(!globalThis.JbpSettingsCenter){
   const cards=[...document.querySelectorAll('.settings-card')],nav=document.querySelector('.settings-nav');
-  const label=document.createElement('label');label.className='ui-setting-search';label.textContent='Найти настройку';const input=document.createElement('input');input.type='search';input.placeholder='Например: спринт, Team, заметки';input.setAttribute('aria-label','Найти настройку');label.append(input);nav?.after(label);
+  const label=document.createElement('label');label.className='ui-setting-search';label.textContent='Найти настройку';const input=document.createElement('input');input.type='search';input.placeholder='Например: спринт, Team, шаблоны';input.setAttribute('aria-label','Найти настройку');label.append(input);nav?.after(label);
   const count=document.createElement('p');count.className='ui-setting-count';count.role='status';label.after(count);
   input.addEventListener('input',()=>{const q=input.value.trim().toLocaleLowerCase();for(const card of cards)card.hidden=!!q&&!card.textContent.toLocaleLowerCase().includes(q);count.textContent=q?'Разделов найдено: '+cards.filter(c=>!c.hidden).length:'';});
   nav?.addEventListener('click',e=>{if(e.target.closest('a')){input.value='';input.dispatchEvent(new Event('input'));}});
@@ -15,17 +15,17 @@ globalThis.JbpSettingsMount=function(document,chrome=globalThis.chrome,window=gl
   let connection,teamFields=[],teamRevision=0,teamReady=false;
   let baseline=null;
   const raw=key=>typeof B.defaults[key]==='boolean'?$(key).checked:$(key).value;
-  const dirtyKeys=()=>baseline?Object.keys(B.defaults).filter(k=>String(raw(k))!==String(baseline[k])):[];
+  const dirtyKeys=()=>{if(!baseline)return [];const keys=Object.keys(B.defaults).filter(k=>String(raw(k))!==String(baseline[k]));const field=teamFields.find(f=>f.id===baseline.teamField),label=field?field.name+' · '+field.id:baseline.teamField;if($('team-field-name').value.trim()!==label&&!keys.includes('teamField'))keys.push('teamField');return keys;};
   const footer=document.querySelector('.save-bar'),dirty=document.createElement('p'),cancel=document.createElement('button');dirty.id='settings-dirty';dirty.className='settings-dirty';dirty.setAttribute('role','status');cancel.id='cancel-main';cancel.type='button';cancel.textContent='Отменить изменения раздела';footer.append(cancel,dirty);
   if(center){$('save-main').textContent='Сохранить раздел';footer.querySelector('p').textContent='Сохраняется только открытый раздел. Черновики других разделов остаются на странице.';}
-  function changed(){const count=dirtyKeys().length;dirty.dataset.dirty=String(count>0);dirty.textContent=count?`Несохранённых параметров: ${count}.`:'Все изменения сохранены.';cancel.disabled=!baseline;center?.refresh();for(const hint of document.querySelectorAll('[data-settings-dependency]'))hint.hidden=hint.dataset.settingsDependency.split(' ').every(id=>$(id)?.checked);}
+  function changed(){const count=dirtyKeys().length;dirty.dataset.dirty=String(count>0);dirty.textContent=count?`Несохранённых параметров: ${count}.`:'Все изменения сохранены.';const sectionDirty=dirtyKeys().some(k=>!center||center.keys().includes(k));cancel.disabled=!sectionDirty;$('save-main').disabled=!sectionDirty;center?.refresh();for(const hint of document.querySelectorAll('[data-settings-dependency]'))hint.hidden=hint.dataset.settingsDependency.split(' ').every(id=>$(id)?.checked);}
   const dependency=(id,parents,message)=>{const card=$(id);if(!card)return;const hint=document.createElement('p');hint.className='settings-dependency';hint.dataset.settingsDependency=parents;hint.textContent=message;(card.querySelector('summary')||card.querySelector('h2')).after(hint);};
   dependency('daily-settings','visuals daily','Метки daily появятся, когда включены дополнения Jira и сводка перед daily. Значения ниже сохраняются даже при выключенной функции.');
   dependency('scope-settings','visuals scope','Для отображения включите дополнения Jira и «Добавленные после старта».');
   dependency('build-settings','visuals build','Для отображения включите дополнения Jira и метку «Есть билд».');
   dependency('time-settings','visuals age','Для отображения включите дополнения Jira и «Время в статусе».');
   dependency('sprint-settings','sprintTools','Дополнительные возможности сохраняются, но работают только при включённых инструментах Sprint Report.');
-  $('settings').addEventListener('input',changed);$('settings').addEventListener('change',changed);
+  $('settings').addEventListener('jbp-settings-section',changed);$('settings').addEventListener('input',changed);$('settings').addEventListener('change',changed);
   cancel.onclick=()=>{if(!baseline)return;for(const key of center?.keys()||Object.keys(B.defaults)){if(typeof B.defaults[key]==='boolean')$(key).checked=baseline[key];else $(key).value=baseline[key];}if((center?.keys()||Object.keys(B.defaults)).includes('teamField')){if(teamFields.some(f=>f.id===baseline.teamField))teamPicker.select(baseline.teamField);else $('team-field-name').value=baseline.teamField;}refreshControls();$('settings').querySelectorAll('[aria-invalid]').forEach(n=>{n.removeAttribute('aria-invalid');if(n.getAttribute('aria-describedby')==='settings-field-error')n.removeAttribute('aria-describedby');});document.querySelectorAll('.settings-inline-error').forEach(n=>n.remove());status('Изменения раздела отменены.');changed();};
   const connectionDirty=()=>connection&&($('base-url').value!==connection.baseUrl||$('project-key').value!==JbpConnection.from(connection).projects.join(', '));
   const beforeUnload=e=>{if(dirtyKeys().length||connectionDirty()){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',beforeUnload);

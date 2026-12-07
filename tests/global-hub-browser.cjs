@@ -3,13 +3,13 @@ const {chromium}=require('playwright'),path=require('node:path'),assert=require(
  const page=await browser.newPage({viewport:{width:1280,height:800}}),requests=[],calls=[],errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>{requests.push(r.request().url());assert.equal(r.request().resourceType(),'document');return r.fulfill({contentType:'text/html',body:'<meta charset="utf-8"><meta name="ajs-remote-user" content="alice"><style>body{margin:0;font:14px Arial}#header{height:56px;border-bottom:1px solid #ddd}.aui-header-primary{display:flex;align-items:center;white-space:nowrap}.aui-nav{display:flex;list-style:none;padding:0 12px;gap:14px}main{padding:24px}</style><header id="header"><div class="aui-header-primary"><ul class="aui-nav"><li>Jira</li><li>Boards</li></ul></div></header><main><h1>Dashboard</h1><p>Native Jira content</p></main>'});});
- await page.exposeFunction('rpc',m=>{calls.push(m);if(m.type==='quickNavigation')return {ok:true,data:{profile:{history:false,restorePosition:false,shortcut:false},recents:[],queue:[],views:[]}};return {ok:true,data:{}};});
+ await page.exposeFunction('rpc',m=>{calls.push(m);if(m.type==='quickNavigation')return {ok:true,data:{profile:{history:false,restorePosition:false,shortcut:false},recents:[{key:'D-42',title:'Local search fixture'}],queue:[],views:[]}};return {ok:true,data:{}};});
  await page.addInitScript(()=>{globalThis.chrome={runtime:{sendMessage:rpc,onMessage:{addListener(){}}},storage:{onChanged:{addListener(){},removeListener(){}}}};});
  await page.goto('https://jira.example/secure/Dashboard.jspa');
  for(const file of ['compact-panel','ui-theme','jira-theme','composer-core','composer-rich','composer-fields','composer-builder','composer','quick-navigation-core','quick-navigation','ui-navigation','jira-shell'])await page.addScriptTag({path:path.join(__dirname,'../src/'+file+'.js')});
  const hub=page.getByRole('button',{name:'JBP',exact:true});await hub.waitFor();assert.equal(await hub.count(),1);
  assert.equal(await page.getByRole('button',{name:/В очередь|Личная очередь|Закрепить открытую задачу/}).count(),0);
- const labels=['Локальные черновики и шаблоны','Быстрый переход','Разделы JBP'];
+ const labels=['Локальные черновики и шаблоны','Быстрый переход','Метрики'];
  for(const name of labels)assert.equal(await page.getByRole('button',{name,exact:true}).isVisible(),false,name+' is hidden until JBP opens');
  const b=await hub.boundingBox();assert.ok(b.width<=40&&b.height<=36&&b.y<56,'Compact icon belongs to the header');
  const baseline=requests.length,baselineCalls=calls.length;
@@ -18,6 +18,7 @@ const {chromium}=require('playwright'),path=require('node:path'),assert=require(
  const toolSearch=page.getByRole('searchbox',{name:'Найти инструмент JBP'});await page.waitForFunction(()=>{const root=document.querySelector('[data-jbp-panel-hub]').shadowRoot;return root.activeElement===root.querySelector('[data-jbp-hub-search]');});assert.equal(await toolSearch.evaluate(el=>el.getRootNode().activeElement===el),true,'Opening JBP focuses local tool search');
  await toolSearch.fill('ШАБЛОНЫ');assert.equal(await page.getByRole('button',{name:'Локальные черновики и шаблоны',exact:true}).isVisible(),true);assert.equal(await page.getByRole('button',{name:'Быстрый переход',exact:true}).isVisible(),false);
  await toolSearch.fill('несуществующий-инструмент');await page.getByText('Ничего не найдено. Попробуйте «доска», «метрики» или «шаблоны».',{exact:true}).waitFor();await toolSearch.press('Escape');assert.equal(await toolSearch.inputValue(),'');assert.equal(await toolSearch.isVisible(),true,'First Escape clears the search without closing JBP');for(const name of labels)assert.equal(await page.getByRole('button',{name,exact:true}).isVisible(),true);
+ await toolSearch.fill('Local search fixture');await page.getByRole('button',{name:'D-42 · Local search fixture',exact:true}).waitFor();await toolSearch.press('ArrowDown');assert.equal(await page.getByRole('button',{name:'D-42 · Local search fixture',exact:true}).evaluate(n=>n.getRootNode().activeElement===n),true);await toolSearch.fill('');
  await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.locator('[data-jbp-panel-hub] [popover]').evaluate(el=>getComputedStyle(el).animationName),'none');await page.emulateMedia({reducedMotion:'no-preference'});
  assert.equal(await page.locator('[data-jbp-panel-hub]').count(),1);
  for(const selector of ['[data-jbp-composer]','[data-jbp-quick-navigation]'])assert.equal(await page.locator(selector).evaluate(n=>getComputedStyle(n).position),'static');

@@ -15,7 +15,7 @@ globalThis.JbpReportsMount=function(document,options={}){
   function link(row) { const a = node('a', row.key); a.href = `${state.baseUrl || R.ORIGIN + state.context}/browse/${encodeURIComponent(row.key)}`; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; }
   function render() {
     fields = { ...R.FIELDS, ...fields, ...state.fieldNames };
-    $('empty').hidden = state.queries.length > 0; $('run-all').disabled = !state.queries.length;
+    $('empty').hidden = state.queries.length > 0; $('run-all').disabled = !state.queries.length;$('run-all').hidden=!state.queries.length;$('add').hidden=!state.queries.length;
     $('jira-url').textContent=state.baseUrl || 'Настроить Jira';$('jira-url').href=state.baseUrl || 'onboarding.html';
     $('reports').replaceChildren(); $('index').replaceChildren();
     $('notice-error').hidden=!state.noticeError;$('notice-text').textContent=state.noticeError||'';$('dismiss-notice').dataset.errorId=state.noticeErrorId||'';

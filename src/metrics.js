@@ -9,9 +9,9 @@ globalThis.JbpMetricsMount = function(document, options={}) {
   function clearPanel(){$('metric-view-switch').hidden=true;showView(false);dispose?.();dispose=null;root.replaceChildren();}
   function clearSprint(){dashboardDispose?.();dashboardDispose=null;sprintsAbort?.abort();boardRevision++;sprint=null;clearPanel();sprintPicker.set([],'Сначала выберите доску');}
   function failure(e,action){message(e.message);$('list-status').textContent='';retry=action;$('retry-list').hidden=false;}
-  const boardPicker=JbpSearchPicker($('board-picker'),{onSelect:selectBoard,onClear(){board=null;clearSprint();$('metrics-mode-label').hidden=true;$('list-status').textContent='Выберите доску из списка.';$('retry-list').hidden=true;}});
+  const boardPicker=JbpSearchPicker($('board-picker'),{onSelect:selectBoard,onClear(){if($('metrics-start-hint'))$('metrics-start-hint').hidden=false;board=null;clearSprint();$('metrics-mode-label').hidden=true;$('list-status').textContent='Выберите доску из списка.';$('retry-list').hidden=true;}});
   const sprintPicker=JbpSearchPicker($('sprint-picker'),{onSelect(item){sprint=item;clearPanel();dispose=JbpSprint.mount(root,{boardId:board.id,sprintId:sprint.id,baseUrl:connection.baseUrl,autoLoad:true});$('metric-view-switch').hidden=false;showView(true);},onClear(){sprint=null;clearPanel();}});
-  async function selectBoard(item,keepMode=false){
+  async function selectBoard(item,keepMode=false){if($('metrics-start-hint'))$('metrics-start-hint').hidden=!!item;
     board=item;clearSprint();message();$('retry-list').hidden=true;
     $('metrics-mode-label').hidden=false;if(!keepMode)$('metrics-mode').value='auto';
     const mode=$('metrics-mode').value==='auto'?item.type:$('metrics-mode').value;

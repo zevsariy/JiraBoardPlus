@@ -14,7 +14,8 @@ require('../src/composer-core.js');require('../src/issue-assistant-core.js');req
  assert.equal(await p.getByLabel('Я проверил данные и разрешаю отправить их указанному серверу',{exact:true}).isVisible(),false);
  assert.equal(await p.getByRole('button',{name:'Отправить в ИИ',exact:true}).isVisible(),false);
  await p.screenshot({path:path.join(__dirname,'../test-output/assistant-simple-start.png')});
- await p.getByRole('button',{name:'Анализировать и добавить комментарий',exact:true}).click();
+ await p.getByRole('button',{name:'Анализировать описание',exact:true}).click();
+ await p.getByText('Ответ сохранён локально. Проверьте текст перед публикацией.',{exact:true}).waitFor();assert.equal(calls.filter(x=>x.o?.method==='POST').length,0,'Default analysis must not publish');await p.screenshot({path:path.join(__dirname,'../test-output/assistant-preview-before-publish.png')});await p.getByRole('button',{name:'Опубликовать комментарий от моего имени',exact:true}).click();
  await p.getByRole('link',{name:'Открыть комментарий в Jira',exact:true}).waitFor();
  assert.equal(calls.filter(x=>x.ai).length,1);assert.equal(calls.filter(x=>x.o?.method==='POST').length,1);
  assert.ok(JSON.parse(calls.find(x=>x.o?.method==='POST').o.body).body.endsWith(JbpIssueAssistant.marker));
@@ -23,13 +24,13 @@ require('../src/composer-core.js');require('../src/issue-assistant-core.js');req
  await p.screenshot({path:path.join(__dirname,'../test-output/assistant-simple-result.png')});
  await p.getByRole('button',{name:'Закрыть',exact:true}).click();
  all[JbpIssueAssistant.key(base,'alice')].items=[];calls.length=0;
- await open(false);await p.getByLabel('Действие',{exact:true}).selectOption('rewrite');
+ await open(false);await p.getByText('Данные, настройки анализа и история',{exact:true}).click();await p.getByLabel('Сразу опубликовать результат комментарием',{exact:true}).check();await p.getByText('Данные, настройки анализа и история',{exact:true}).click();await p.getByLabel('Действие',{exact:true}).selectOption('rewrite');
  await p.getByRole('button',{name:'Предложить описание и добавить комментарий',exact:true}).click();
  await p.getByRole('link',{name:'Открыть комментарий в Jira',exact:true}).waitFor();
  assert.equal(JSON.parse(calls.find(x=>x.ai).ai.payload).task,'rewrite');assert.equal(calls.filter(x=>x.o?.method==='POST').length,1);
  await p.getByRole('button',{name:'Закрыть',exact:true}).click();all[JbpIssueAssistant.key(base,'alice')].items=[];calls.length=0;
  for(const failure of ['truncated','changed','cancel','storage']){
-  await open(false);truncated=failure==='truncated';aiHook=failure==='changed'?()=>p.locator('#description-val').evaluate(el=>el.textContent='Changed during analysis'):failure==='cancel'?()=>new Promise(resolve=>{cancelRelease=resolve;}):undefined;failResultSave=failure==='storage';
+  await open(false);await p.getByText('Данные, настройки анализа и история',{exact:true}).click();await p.getByLabel('Сразу опубликовать результат комментарием',{exact:true}).check();await p.getByText('Данные, настройки анализа и история',{exact:true}).click();truncated=failure==='truncated';aiHook=failure==='changed'?()=>p.locator('#description-val').evaluate(el=>el.textContent='Changed during analysis'):failure==='cancel'?()=>new Promise(resolve=>{cancelRelease=resolve;}):undefined;failResultSave=failure==='storage';
   await p.getByRole('button',{name:'Анализировать и добавить комментарий',exact:true}).click();
   if(failure==='cancel')await p.getByRole('button',{name:'Отменить анализ',exact:true}).click();
   await p.getByText({truncated:'Ответ обрезан моделью. Публикация остановлена: проверьте текст.',changed:'Контекст изменился или его актуальность неизвестна. Ответ сохранён; проверьте его перед публикацией.',cancel:'Публикация отменена. Полученный ответ сохранён локально.',storage:'Ответ не сохранён. Публикация остановлена; скопируйте текст.'}[failure],{exact:true}).waitFor();
@@ -70,7 +71,7 @@ require('../src/composer-core.js');require('../src/issue-assistant-core.js');req
  await p.getByText('Готово к анализу.',{exact:true}).waitFor();
  assert.equal(calls.length,beforeHub,'JBP entry opens directly without a request');
  const visible=[];for(const b of await p.locator('dialog').getByRole('button').all())if(await b.isVisible())visible.push(await b.innerText());
- assert.deepEqual(visible,['Закрыть','Анализировать и добавить комментарий']);
+ assert.deepEqual(visible,['Закрыть','Анализировать описание']);
  await p.setViewportSize({width:375,height:800});
  assert.ok(await p.locator('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Simple dialog has no horizontal scrolling');
  await p.screenshot({path:path.join(__dirname,'../test-output/assistant-simple-mobile.png')});

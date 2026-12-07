@@ -416,7 +416,7 @@ async function embeddedMessage(message,sender){
  }
 
  if(message.type==='embeddedReport'){const cmd=message.command;if(!['get','save','delete','run','fields','dismissNotice','testNotice'].includes(cmd?.type))throw Error('Недопустимая операция отчёта.');return cmd.type==='get'?command(cmd):serial(()=>command(cmd));}
- if(message.type==='embeddedPage'){const [file,anchor,...extra]=String(message.page||'').split('#');if(extra.length||anchor&&!/^[a-zA-Z0-9_-]{1,80}$/.test(anchor)||!['metrics.html','report.html','roadmap.html','tools.html','settings.html','help.html','onboarding.html','control.html','diagnostics.html'].includes(file))throw Error('Недопустимая страница.');await chrome.tabs.create({url:chrome.runtime.getURL(message.page)});return true;}
+ if(message.type==='embeddedPage'){const [file,anchor,...extra]=String(message.page||'').split('#');if(extra.length||anchor&&!/^[a-zA-Z0-9_-]{1,80}$/.test(anchor)||!['metrics.html','report.html','roadmap.html','tools.html','settings.html','help.html','onboarding.html','control.html','diagnostics.html','restore.html','personal-workspace.html','issue-library.html'].includes(file))throw Error('Недопустимая страница.');await chrome.tabs.create({url:chrome.runtime.getURL(message.page)});return true;}
  if(message.type==='embeddedStore'){
   if(message.op==='get'&&message.key==='jbpBoardPrefs')return {jbpBoardPrefs:{...JbpBoard.defaults,...(await chrome.storage.local.get('jbpBoardPrefs')).jbpBoardPrefs}};
   const prefix='jbpDashboard:'+encodeURIComponent(connection.baseUrl)+':';if(typeof message.key!=='string'||!message.key.startsWith(prefix)||message.key.length>500)throw Error('Недопустимый раздел настроек.');

@@ -56,3 +56,15 @@ body.ui-shell{padding-left:224px;min-width:0}.ui-shell>.ui-nav{position:fixed;in
 nav button[aria-pressed=true]:hover:not(:disabled){background:var(--ui-primary);color:var(--ui-on-primary);border-color:var(--ui-primary)}
 
 .jbp-project-picker{display:flex;align-items:center;gap:8px;max-width:100%;margin:12px 0;font-weight:600}.jbp-project-picker select{width:auto;min-width:120px;max-width:100%;margin:0}.jbp-project-picker[hidden]{display:none}
+
+/* Audit: one visual axis and compact task-first forms; existing semantic palette. */
+.top{padding-block:16px}.top .eyebrow{display:none}.brand-logo{width:36px;height:36px}.top h1{font-size:24px}
+main{padding-top:16px}.settings,.settings-card{padding:18px}.settings-card h2{margin-bottom:12px}.settings-card label{margin-top:10px}
+main>nav[aria-label="Помощь"]{display:none}
+#refinement>.metric-selectors{margin-bottom:8px}#refineForm .actions{padding:8px 0;background:transparent}#refine-checks{margin:12px 0}#refine-checks>summary{cursor:pointer;font-weight:600;padding:8px 0}
+#cancelRefine[hidden],#cancelHistory[hidden]{display:none!important}
+.rm-saved-plans{padding:12px 16px}.rm-saved-plans>summary{cursor:pointer;font-weight:600}.rm-plan-controls{margin-top:10px}#rm-scope-mode{max-width:480px}#rm-release-picker{max-width:480px}#rm-cutoff{max-width:200px}
+.jbp-help-layout{display:grid;grid-template-columns:280px minmax(0,1fr);gap:16px;align-items:start}.jbp-help-layout>nav.actions{grid-column:1/-1}.jbp-help-layout>nav[aria-label="Содержание"]{grid-column:1;grid-row:2 / span 100;position:sticky;top:12px;max-height:80vh;overflow:auto;padding:12px}.jbp-help-layout>section{grid-column:2;margin:0}.jbp-help-layout>section[hidden]{display:none}.jbp-help-layout nav ul{padding:0;list-style:none}.jbp-help-layout nav li{margin:0}.jbp-help-layout nav li a{display:block;padding:6px 0;line-height:1.4}.jbp-help-layout input{width:100%;margin-block:8px}.jbp-help-layout nav [hidden]{display:none}
+@media(max-width:800px){.jbp-help-layout{display:block}.jbp-help-layout>nav[aria-label="Содержание"]{position:static;max-height:240px}.jbp-help-layout>section{margin-block:12px}}
+
+.ui-shell>main,.ui-shell>.top{max-width:1500px;margin-inline:0 auto}.ui-shell>.top{padding-inline:28px}

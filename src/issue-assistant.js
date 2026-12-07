@@ -75,11 +75,11 @@
   pick.onchange=()=>{changedAck.checked=false;record=records.find(r=>r.id===pick.value);unsaved=false;answer.value=record?.text||'';status.textContent=record?.error||record?.payload?.issue?.scope||'';renderRecord();};
   async function act(fn){if(busy)return;busy=true;renderRecord();status.textContent='Выполняется…';try{await fn();}catch(e){status.textContent=e.message;if(record)advanced.open=true;}finally{busy=false;activeId=null;renderRecord();}}
   const existing=[...box.children];
-  const intro=node('p','',box);
+  const intro=node('p','',box);const fastLabel=node('label','Сразу опубликовать результат комментарием',box),fast=node('input',undefined,fastLabel);fast.type='checkbox';fast.checked=false;fast.style.width='auto';fastLabel.prepend(fast);
   const quick=button(box,'Анализировать и добавить комментарий',()=>act(async()=>{
    if(!config?.enabled)throw Error('Сначала настройте подключение ИИ.');
    status.textContent='ИИ проверяет описание…';
-   await analyze();activeId=null;renderRecord();
+   await analyze();activeId=null;renderRecord();if(!fast.checked){status.textContent='Ответ сохранён локально. Проверьте текст перед публикацией.';return;}
    if(cancelRequested)throw Error('Публикация отменена. Полученный ответ сохранён локально.');
    if(unsaved||record.truncated)throw Error(unsaved?'Ответ не сохранён. Публикация остановлена; скопируйте текст.':'Ответ обрезан моделью. Публикация остановлена: проверьте текст.');
    if(currentFreshness().state!=='same')throw Error('Контекст изменился или его актуальность неизвестна. Ответ сохранён; проверьте его перед публикацией.');
@@ -92,20 +92,20 @@
   result.append(answer.parentElement,marker,markerHint);
   const advanced=node('details',undefined,box);node('summary','Данные, настройки анализа и история',advanced);
   for(const el of existing)if(![header,status,modePick.parentElement,destination,answer.parentElement,marker,markerHint,cancel].includes(el))advanced.append(el);
-  box.append(modePick.parentElement,destination,intro,quick,cancel,status,commentLink,result,advanced);
+  box.append(modePick.parentElement,destination,intro,quick,cancel,status,commentLink,result,advanced);advanced.prepend(fastLabel);result.append(save,publish);publish.className='primary';
   const newAnalysis=button(advanced,'Новый анализ',()=>{if(busy)return;snap=snapshot();verified=verifiedPage=undefined;showSnapshot();record=null;answer.value='';unsaved=false;changedAck.checked=false;consent.checked=false;advanced.open=false;status.textContent='Выберите действие и запустите анализ.';renderRecord();quick.focus();});
   node('style','dialog{width:640px}dialog>p{margin:12px 0}dialog>details{border-top:1px solid var(--ui-line,#dfe1e6);margin-top:16px;padding-top:8px}dialog>section textarea{min-height:220px;resize:vertical}dialog>section[hidden],dialog button[hidden],dialog a[hidden]{display:none}dialog>button.primary{margin-left:0}dialog>details pre{max-height:240px;overflow:auto}dialog>section p{font-size:12px}dialog>p[role=status]{color:var(--ui-text,#172b4d)}',root);
   function renderSimple(){
    newAnalysis.disabled=busy;const rewrite=modePick.value==='rewrite';
-   intro.textContent=(rewrite?'ИИ предложит новое описание':'ИИ укажет, что улучшить в описании')+'. Кнопка отправит данные этому серверу и добавит ответ комментарием от вашего имени с пометкой об ИИ. Описание задачи останется прежним.';
-   quick.textContent=rewrite?'Предложить описание и добавить комментарий':'Анализировать и добавить комментарий';
+   intro.textContent=(rewrite?'ИИ предложит новое описание':'ИИ укажет, что улучшить в описании')+(fast.checked?'. Данные будут отправлены модели, а ответ опубликован комментарием с пометкой об ИИ.':'. Данные будут отправлены модели. Сначала вы увидите результат; публикация — отдельной кнопкой.');
+   quick.textContent=fast.checked?(rewrite?'Предложить описание и добавить комментарий':'Анализировать и добавить комментарий'):(rewrite?'Предложить описание':'Анализировать описание');fast.disabled=busy;
    quick.disabled=busy||!config?.enabled||!snap;quick.hidden=!!record;cancel.hidden=!busy||!activeId;
    if(record){if(modePick.parentElement.parentElement!==advanced)advanced.append(modePick.parentElement);}else if(modePick.parentElement.parentElement!==box)box.insertBefore(modePick.parentElement,destination);destination.hidden=!!record;intro.hidden=!!record;
    markerHint.hidden=record?.state==='published';result.hidden=!record;commentLink.hidden=record?.state!=='published'||!record.commentId;
    if(!commentLink.hidden)commentLink.href=location.pathname+'?focusedCommentId='+encodeURIComponent(record.commentId)+'#comment-'+encodeURIComponent(record.commentId);
    changedAck.parentElement.hidden=!record||currentFreshness().state!=='changed';
   }
-  box.showModal();renderRecord();await act(async()=>{config=await message('aiGet');destination.textContent=config.enabled?'Сервер: '+config.endpoint+' · Модель: '+config.model:'Включите ИИ и настройте модель в настройках расширения.';snap=snapshot();showSnapshot();rules.value=C.criteria(snap.issueType);const data=await message('composer',{op:'get',account:owner});const matching=data.templates.filter(t=>JbpComposer.matches(t,{project:[snap.project,document.querySelector('meta[name="ajs-project-id"]')?.content].filter(Boolean),issueType:[snap.issueType,document.querySelector('#type-val')?.dataset.id].filter(Boolean)})&&t.criteria);for(const t of matching)node('option',t.name,templates).value=t.id;templates.onchange=()=>{rules.value=matching.find(t=>t.id===templates.value)?.criteria||C.criteria(snap.issueType);consent.checked=false;};rules.oninput=()=>{consent.checked=false;};modePick.onchange=()=>{consent.checked=false;renderSimple();};await history();status.textContent='Готово к анализу.';});
+  fast.onchange=renderSimple;box.showModal();renderRecord();await act(async()=>{config=await message('aiGet');destination.textContent=config.enabled?'Модель: '+config.model+' · '+new URL(config.endpoint).host:'Включите ИИ и настройте модель в настройках расширения.';if(config.enabled)node('p','Адрес сервера: '+config.endpoint,advanced);snap=snapshot();showSnapshot();rules.value=C.criteria(snap.issueType);const data=await message('composer',{op:'get',account:owner});const matching=data.templates.filter(t=>JbpComposer.matches(t,{project:[snap.project,document.querySelector('meta[name="ajs-project-id"]')?.content].filter(Boolean),issueType:[snap.issueType,document.querySelector('#type-val')?.dataset.id].filter(Boolean)})&&t.criteria);for(const t of matching)node('option',t.name,templates).value=t.id;templates.onchange=()=>{rules.value=matching.find(t=>t.id===templates.value)?.criteria||C.criteria(snap.issueType);consent.checked=false;};rules.oninput=()=>{consent.checked=false;};modePick.onchange=()=>{consent.checked=false;renderSimple();};await history();status.textContent='Готово к анализу.';});
  }
  const host=node('div');host.dataset.jbpIssueAssistant='';const root=host.attachShadow({mode:'open'});node('style','button{font:13px system-ui;margin:4px;padding:6px}',root);button(root,'Анализ ИИ',()=>open('review'));globalThis.JbpCompactPanel?.registerToolbar(host);
  let queued=false;function mount(){queued=false;if(!current()){host.remove();return;}const anchor=document.querySelector('#description-val');if(anchor&&!host.isConnected)anchor.insertAdjacentElement('afterend',host);}

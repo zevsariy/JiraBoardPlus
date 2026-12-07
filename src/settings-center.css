@@ -23,3 +23,5 @@
 @media(max-width:600px){.settings-sidebar{padding:12px!important}.settings-sidebar h2{margin-bottom:8px}.settings-sidebar .settings-nav{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px}.settings-sidebar .settings-nav a{white-space:nowrap;flex:none}.settings-workspace{gap:18px}}
 
 .ui-setting-search .settings-clear-search{align-self:flex-start;width:auto;margin-top:8px;font-size:13px}.settings-search-results a:focus-visible{outline:3px solid var(--ui-primary);outline-offset:2px}
+
+.settings-content .save-bar{padding:10px 14px;gap:8px}.settings-content .save-bar>p:first-child{display:none}.settings-content{padding-bottom:100px;scroll-padding-bottom:110px}.settings-content :is(input,select,button,textarea){scroll-margin-block:110px}.settings-content .settings-card{padding:16px}.settings-content .ui-check-row{padding-block:8px}
