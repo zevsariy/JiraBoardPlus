@@ -1,7 +1,7 @@
 function panelUI(page){
  const raw=page.locator('#jbp-native-dashboard'),toggle=raw.locator('[data-jbp-panel-toggle]');
- const wrap=loc=>new Proxy(loc,{get(target,key){const member=target[key];if(typeof member!=='function')return member;if(['getByRole','getByText','filter','locator'].includes(key))return(...args)=>wrap(member.apply(target,args));return async(...args)=>{await raw.waitFor({state:'attached'});if(await toggle.getAttribute('aria-expanded')!=='true'){await page.getByRole('button',{name:'JBP',exact:true}).click();await page.getByRole('button',{name:'Раскладка дашборда',exact:true}).click();}try{return await member.apply(target,args);}finally{if(await toggle.getAttribute('aria-expanded')==='true')await page.keyboard.press('Escape');}};}});
- return wrap(raw);
+ const wrap=loc=>new Proxy(loc,{get(target,key){const member=target[key];if(typeof member!=='function')return member;if(['getByRole','getByText','filter','locator'].includes(key))return(...args)=>wrap(member.apply(target,args));return async(...args)=>{await raw.waitFor({state:'attached'});if(await page.locator('#jbp-dashboard-editor details').count()){const details=page.locator('#jbp-dashboard-editor details');if(await details.count()&&!await details.evaluate(n=>n.open))await details.locator('summary').click();}else if(await toggle.getAttribute('aria-expanded')!=='true'){await page.getByRole('button',{name:'JBP',exact:true}).click();await page.getByRole('button',{name:'Раскладка дашборда',exact:true}).click();}try{return await member.apply(target,args);}finally{const details=page.locator('#jbp-dashboard-editor details');await details.evaluateAll(ns=>ns.forEach(n=>n.open=false));if(await toggle.getAttribute('aria-expanded')==='true')await page.keyboard.press('Escape');}};}});
+ return wrap(page.locator('#jbp-native-dashboard, #jbp-dashboard-editor'));
 }
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
 (async()=>{
@@ -31,11 +31,13 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
   const original=await page.locator('#gadget-1-renderbox').getAttribute('style');await page.evaluate(()=>{window.framesBefore=[...document.querySelectorAll('iframe')].map(f=>({node:f,win:f.contentWindow,loaded:f.contentWindow.loaded,parent:f.parentNode}));framesBefore[0].win.document.querySelector('input').value='Keep my draft';});
   const requestCount=requests.length;
   await panel.getByRole('button',{name:'Настроить раскладку',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'Сохранить',exact:true}).isVisible(),true,'Save must remain directly visible after leaving JBP');
   const headingBox=await page.locator('#dashboard-content > .aui-page-header').boundingBox(),firstBox=await page.locator('#gadget-1-renderbox').boundingBox();assert.ok(firstBox.y>=headingBox.y+headingBox.height,'Dashboard heading must remain above the personal gadget grid');
   const control=id=>page.locator(`[data-jbp-dashboard-control][data-gadget-id="${id}"]`);
   await control(1).getByRole('combobox').selectOption('12');for(const id of [2,3,4])await control(id).getByRole('combobox').selectOption('4');
   const rects=await page.locator('[data-jbp-native-item]').evaluateAll(nodes=>nodes.map(n=>({id:n.dataset.id,x:n.getBoundingClientRect().x,y:n.getBoundingClientRect().y,width:n.getBoundingClientRect().width})));
   assert.ok(rects[0].width>rects[1].width*2.9);assert.equal(rects[1].y,rects[2].y);assert.equal(rects[2].y,rects[3].y);assert.ok(rects[0].y<rects[1].y);
+  await page.evaluate(()=>window.scrollTo(0,500));const saveRect=await page.getByRole('button',{name:'Сохранить',exact:true}).boundingBox();assert.ok(saveRect.y>=0&&saveRect.y<200,'Save stays at the top while scrolling');await page.evaluate(()=>window.scrollTo(0,0));
   await page.screenshot({path:path.join(root,'test-output/native-dashboard-editor.png'),fullPage:true});
   // Height changes preserve iframe instances, native inline height and unsaved contents.
   const height=control(1).getByRole('spinbutton',{name:'Высота содержимого Гаджет 1',exact:true}),body=page.locator('#gadget-1-renderbox .dashboard-item-content');
@@ -51,7 +53,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
   await page.mouse.move(handle.x+15,handle.y+10);await page.mouse.down();await page.mouse.move(target.x+target.width/2,target.y+15,{steps:6});await page.mouse.up();
   assert.ok(Number(await page.locator('#gadget-4-renderbox').evaluate(n=>getComputedStyle(n).order))<Number(await page.locator('#gadget-2-renderbox').evaluate(n=>getComputedStyle(n).order)));
   await control(4).getByRole('checkbox').check();await control(4).getByRole('button',{name:'Ниже Гаджет 4',exact:true}).click();
-  await panel.getByRole('button',{name:'Сохранить',exact:true}).click();await panel.getByRole('status').filter({hasText:'Личная раскладка сохранена.'}).waitFor().catch(async e=>{console.error('SAVE STATUS',await page.locator('#jbp-native-dashboard').evaluate(h=>({text:h.shadowRoot.textContent.slice(-2500),open:h.shadowRoot.querySelector('[popover]').matches(':popover-open'),aria:h.shadowRoot.querySelector('[data-jbp-panel-toggle]').getAttribute('aria-expanded')})),errors);throw e;});
+  await panel.getByRole('button',{name:'Сохранить',exact:true}).click();await panel.getByRole('status').filter({hasText:'Личная раскладка сохранена.'}).waitFor();
   assert.equal(requests.length,requestCount,'layout edits must not reload frames or request Jira');assert.equal(await page.evaluate(()=>framesBefore.every(f=>f.node.isConnected&&f.node.contentWindow===f.win&&f.node.parentNode===f.parent&&f.win.loaded===f.loaded)),true);assert.equal(await page.frameLocator('iframe[title="Содержимое 1"]').getByRole('textbox').inputValue(),'Keep my draft');
   const storageKey='jbpNativeDashboard:'+encodeURIComponent('https://jira.example.test')+':alice:7',saved=await worker.evaluate(key=>chrome.storage.local.get(key).then(x=>x[key]),storageKey);assert.deepEqual(saved.items.map(x=>x.id),['1','2','4','3']);assert.equal(saved.items.find(x=>x.id==='4').newRow,true);assert.equal(saved.items.find(x=>x.id==='1').height,420);
   await panel.getByRole('button',{name:'Вид Jira',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('[data-jbp-native-layout]'));assert.equal(await page.locator('#gadget-1-renderbox').getAttribute('style'),original);assert.ok(await body.evaluate(n=>n.clientHeight>=800));assert.equal(await page.evaluate(()=>framesBefore.every(f=>f.win.loaded===f.loaded)),true);
@@ -120,6 +122,15 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
   point=await beginResize('right');await custom.mouse.move(point.x+unit,point.y,{steps:4});await edge(2,'right').evaluate(n=>n.releasePointerCapture(1));await custom.mouse.move(point.x+unit+5,point.y);await custom.mouse.up();assert.equal(await widthInput.inputValue(),'2');assert.equal(await custom.locator('[data-jbp-resize-shield]').count(),0);
   await custom.screenshot({path:path.join(root,'test-output/native-dashboard-resize.png'),fullPage:true});
   point=await beginResize('bottom');await custom.mouse.move(point.x,point.y+60,{steps:4});await custom.evaluate(()=>{document.querySelector('#gadget-2-renderbox').remove();document.querySelector('#rep-2').remove();});await custom.mouse.up();await custom.locator('[data-jbp-resize-shield]').waitFor({state:'detached'});await cp.locator('li[data-id="2"]').waitFor({state:'detached'});assert.deepEqual(await worker.evaluate(key=>chrome.storage.local.get(key).then(x=>x[key]),customKey),resized);
+  await custom.setViewportSize({width:390,height:844});
+  const editor=custom.locator('#jbp-dashboard-editor');
+  assert.equal(await editor.getByRole('button',{name:'Сохранить',exact:true}).isVisible(),true);
+  assert.equal(await editor.evaluate(n=>n.shadowRoot.querySelector('.bar').scrollWidth<=n.clientWidth),true,'editor actions fit narrow screens');
+  await custom.screenshot({path:path.join(root,'test-output/native-dashboard-editor-mobile.png')});
+  await editor.getByRole('button',{name:'Отменить',exact:true}).click();
+  await editor.getByRole('status').filter({hasText:'Изменения отменены.'}).waitFor();
+  await editor.getByRole('button',{name:'Закрыть сообщение'}).click();
+  assert.equal(await editor.isVisible(),false,'finished editor leaves no persistent toolbar');
   assert.equal(requests.filter(x=>x.path.startsWith('/rest/')||x.method!=='GET').length,0,'no Jira API or layout writes');assert.deepEqual(await worker.evaluate(()=>chrome.storage.local.get('jbpBoardPrefs').then(x=>x.jbpBoardPrefs)),{daily:true,unknownSetting:42});assert.deepEqual(errors,[]);
   console.log('Native dashboard browser OK: real early MAIN guard, personal grid/drag/keyboard/rows, edge/corner resize, snapping, cancellation and capture loss, iframe identity and drafts, zero API, persistence, account/dashboard isolation, conflict, new/missing gadgets, unsupported DOM, responsive view and restoration.');
  }finally{await context.close();}

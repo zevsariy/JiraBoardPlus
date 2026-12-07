@@ -10,7 +10,7 @@ globalThis.JbpCompactPanel ??= (() => {
     for(const host of toolbars)if(!host.isConnected&&host.getRootNode()!==hub?.host.shadowRoot)toolbars.delete(host);
     if(!toolbars.size&&(!pool&&!([...boardPanels.values()].some(p=>p.global))||!boardPanels.size)){hub?.host.remove();hub=null;return;}
     if(!hub){
-      const host=document.createElement('div');host.dataset.jbpPanelHub='';host.style.cssText='display:inline-block;vertical-align:middle;margin:4px 8px';const root=host.attachShadow({mode:'open'}),list=document.createElement('nav');list.setAttribute('aria-label','Инструменты JBP');const heading=document.createElement('h2');heading.textContent='Jira Board Plus';heading.className='hub-heading';const search=document.createElement('input');search.type='search';search.dataset.jbpHubSearch='';search.placeholder='Найти инструмент…';search.setAttribute('aria-label','Найти инструмент JBP');const empty=document.createElement('p');empty.textContent='Ничего не найдено. Попробуйте «доска», «очередь» или «шаблоны».';empty.className='hub-empty';empty.setAttribute('role','status');empty.hidden=true;const help=document.createElement('p');help.className='hub-empty';help.textContent='↓ выбрать · Enter открыть единственный результат · Esc назад';root.append(heading,search,list,empty,help);
+      const host=document.createElement('div');host.dataset.jbpPanelHub='';host.style.cssText='display:inline-block;vertical-align:middle;margin:4px 8px';const root=host.attachShadow({mode:'open'}),list=document.createElement('nav');list.setAttribute('aria-label','Инструменты JBP');const heading=document.createElement('h2');heading.textContent='Jira Board Plus';heading.className='hub-heading';const search=document.createElement('input');search.type='search';search.dataset.jbpHubSearch='';search.placeholder='Найти инструмент…';search.setAttribute('aria-label','Найти инструмент JBP');const empty=document.createElement('p');empty.textContent='Ничего не найдено. Попробуйте «доска», «метрики» или «шаблоны».';empty.className='hub-empty';empty.setAttribute('role','status');empty.hidden=true;const help=document.createElement('p');help.className='hub-empty';help.textContent='↓ выбрать · Enter открыть единственный результат · Esc назад';root.append(heading,search,list,empty,help);
       const textOf=n=>[n.textContent,...[...n.querySelectorAll('*')].filter(el=>el.shadowRoot).map(el=>textOf(el.shadowRoot)),...(n.shadowRoot?[textOf(n.shadowRoot)]:[])].join(' ');
       const filter=()=>{const query=search.value.trim().toLocaleLowerCase();let count=0;for(const row of list.children){const matches=!query||textOf(row).toLocaleLowerCase().includes(query);row.hidden=!matches;if(matches)count++;}empty.hidden=count>0;};
       search.addEventListener('input',filter);
@@ -65,9 +65,9 @@ globalThis.JbpCompactPanel ??= (() => {
       :host([data-jbp-board-panel])>[data-jbp-panel-toggle]{display:none!important}
       :host > :not(style):not([data-jbp-panel-toggle]):not([data-jbp-panel-body]){display:none!important}
       [data-jbp-panel-toggle]{font:12px/1.4 system-ui!important;padding:3px 8px!important;margin:2px 0!important;min-height:26px;border:1px solid var(--ui-line,#b3bac5)!important;border-radius:4px!important;background:var(--ui-surface,#fff)!important;color:var(--ui-text,#172b4d)!important;cursor:pointer!important}
-      [data-jbp-icon]{width:36px!important;height:32px!important;padding:0!important;border-radius:8px!important;font:700 10px/1 system-ui!important;letter-spacing:.4px;box-shadow:inset 0 0 0 2px var(--ui-surface,#fff);border-color:var(--ui-primary,#0052cc)!important}
+      [data-jbp-icon]{width:36px!important;height:32px!important;padding:0!important;border-radius:3px!important;font:700 10px/1 system-ui!important;letter-spacing:.4px;box-shadow:inset 0 0 0 2px var(--ui-surface,#fff);border-color:var(--ui-primary,#0052cc)!important}
       [data-jbp-panel-toggle]:focus-visible{outline:2px solid #0052cc;outline-offset:2px}
-      [data-jbp-panel-body]{position:fixed;inset:auto;margin:0;padding:10px;box-sizing:border-box;width:min(760px,calc(100vw - 24px));min-width:0;max-width:calc(100vw - 24px);height:auto;min-height:0;max-height:calc(100vh - 24px);overflow:auto;border:1px solid var(--ui-line,#b3bac5);border-radius:6px;background:var(--ui-surface,#fff);color:var(--ui-text,#172b4d);box-shadow:0 8px 30px #091e4244;overscroll-behavior:contain}
+      [data-jbp-panel-body]{position:fixed;inset:auto;margin:0;padding:10px;box-sizing:border-box;width:min(760px,calc(100vw - 24px));min-width:0;max-width:calc(100vw - 24px);height:auto;min-height:0;max-height:calc(100vh - 24px);overflow:auto;border:1px solid var(--ui-line,#b3bac5);border-radius:3px;background:var(--ui-surface,#fff);color:var(--ui-text,#172b4d);box-shadow:0 8px 30px #091e4244;overscroll-behavior:contain}
       [data-jbp-panel-body]:not(:popover-open){display:none!important}
       @keyframes jbp-panel-enter{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
       [data-jbp-panel-body]:popover-open{animation:jbp-panel-enter 140ms ease-out}
@@ -91,7 +91,7 @@ globalThis.JbpCompactPanel ??= (() => {
     body.addEventListener('toggle',()=>{const open=body.matches(':popover-open');toggle.setAttribute('aria-expanded',String(open));if(open)position();});
     // Resizing the actual content keeps long editors within the viewport.
     new ResizeObserver(()=>{if(body.matches(':popover-open'))position();}).observe(body);
-    const panel={body,toggle,position};if(options.board||options.hub)registerBoard(root,panel,title,!!options.hub);return panel;
+    globalThis.JbpUI?.mount(root,true);const panel={body,toggle,position};if(options.board||options.hub)registerBoard(root,panel,title,!!options.hub);return panel;
   }
   return {mount,registerToolbar,dismiss(){if(hub?.body.matches(':popover-open'))hub.body.hidePopover();},focus(){hub?.toggle.focus({preventScroll:true});}};
 })();

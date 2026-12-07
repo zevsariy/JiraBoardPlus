@@ -43,7 +43,7 @@ async function syncContent(){
 }
 async function syncNativeDashboard(base,permitted){
   const matches=permitted?[base+'/secure/Dashboard.jspa*']:[];
-  for(const entry of [{id:'jbp-native-dashboard-guard',js:['src/native-dashboard-guard.js'],world:'MAIN',runAt:'document_start'},{id:'jbp-native-dashboard',js:['src/runtime-messages.js','src/compact-panel.js','src/native-dashboard-core.js','src/native-dashboard.js'],world:'ISOLATED',runAt:'document_idle'}]){
+  for(const entry of [{id:'jbp-native-dashboard-guard',js:['src/native-dashboard-guard.js'],world:'MAIN',runAt:'document_start'},{id:'jbp-native-dashboard',js:['src/runtime-messages.js','src/ui-theme.js','src/jira-theme.js','src/compact-panel.js','src/native-dashboard-core.js','src/native-dashboard.js'],world:'ISOLATED',runAt:'document_idle'}]){
     const old=await chrome.scripting.getRegisteredContentScripts({ids:[entry.id]});
     if(old.length&&JSON.stringify(old[0].matches)===JSON.stringify(matches)&&JSON.stringify(old[0].js)===JSON.stringify(entry.js)&&old[0].world===entry.world)continue;
     if(old.length)await chrome.scripting.unregisterContentScripts({ids:[entry.id]});
@@ -67,7 +67,7 @@ async function syncIssueUI(base,permitted){
   if(permitted)await chrome.scripting.registerContentScripts([{id,matches,js,runAt:'document_idle',persistAcrossSessions:true}]);
 }
 async function syncComposer(base,permitted){
-  const id='jbp-composer',matches=permitted?[base+'/*']:[],js=['src/runtime-messages.js','src/compact-panel.js','src/composer-core.js','src/composer-builder.js','src/composer.js','src/quick-navigation-core.js','src/quick-navigation.js','src/issue-assistant-core.js','src/issue-assistant.js'];
+  const id='jbp-composer',matches=permitted?[base+'/*']:[],js=['src/runtime-messages.js','src/ui-theme.js','src/jira-theme.js','src/compact-panel.js','src/composer-core.js','src/composer-builder.js','src/composer.js','src/quick-navigation-core.js','src/quick-navigation.js','src/issue-assistant-core.js','src/issue-assistant.js'];
   const old=await chrome.scripting.getRegisteredContentScripts({ids:[id]});
   if(old.length&&JSON.stringify(old[0].matches)===JSON.stringify(matches)&&JSON.stringify(old[0].js)===JSON.stringify(js))return;
   if(old.length)await chrome.scripting.unregisterContentScripts({ids:[id]});
