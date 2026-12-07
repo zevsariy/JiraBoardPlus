@@ -63,3 +63,23 @@ body .rm-view-tabs button[aria-pressed=true]{background:var(--ui-primary);color:
 #rm-gantt-stage.rm-viewport{position:fixed;inset:0;z-index:10000}#rm-gantt-stage[hidden]{display:none!important}.rm-graph-controls label:has(input[type=checkbox]){flex-direction:row;align-items:center}
 
 [data-rm-gantt-only][hidden],.rm-legend[hidden]{display:none!important}
+
+/* Compact plan: reuse theme tokens and keep all stored preferences intact. */
+main:has(#rm-result){max-width:none}
+.rm-controls{display:flex;flex-wrap:wrap;gap:12px;padding:12px!important;align-items:start}
+.rm-controls>.rm-toolbar-group{flex:1;min-width:260px}
+.rm-toolbar-group>strong{display:none}
+.rm-view-options{padding:8px;border:1px solid var(--ui-line);border-radius:4px;max-width:100%}
+.rm-view-options>summary{cursor:pointer;font-weight:600}
+.rm-view-options[open]{flex-basis:100%}
+.rm-view-options .rm-toolbar-group{margin-top:12px}
+.rm-legend{gap:10px;margin-bottom:0}
+.rm-row-label .rm-node{white-space:nowrap;display:block;max-height:18px;text-overflow:ellipsis;overflow:hidden}
+.rm-row-label .rm-warning{color:var(--ui-danger,#ae2e24);line-height:14px}
+.rm-row-label .rm-key{font-size:11px}
+.rm-row-label .rm-badges{line-height:14px}
+.rm-empty{padding:24px;max-width:900px}
+.rm-empty button:focus-visible,.rm-view-options>summary:focus-visible{outline:2px solid var(--ui-primary);outline-offset:3px}
+.rm-row-label{padding-top:4px;padding-bottom:4px}
+.rm-row-label .rm-key{display:block;line-height:14px}
+.rm-row-label .rm-badges{margin:1px 0}

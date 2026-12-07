@@ -126,8 +126,18 @@ globalThis.JbpRoadmap = (() => {
   if(to?.done)return `Зависимая задача ${edge.to} завершена; конфликт плана не отмечается.`;
   return `По датам конфликта нет: ${edge.from} заканчивается ${date(from?.end)}, ${edge.to} начинается ${date(to?.start)}. Блокер пока не в разблокирующем статусе.`;
  }
+ function signals(n){
+  return [
+   ['due',n.overdue?'Срок прошёл':'Нарушение срока','danger',n.overdue||n.late||n.risk==='late'],
+   ['cutoff','За отсечкой','danger',n.cutoffLate||n.cutoffOverdue],
+   ['dependency','Конфликт зависимостей','danger',n.dependencies?.some(e=>e.conflict)],
+   ['dates','Нет полного интервала','warning',!n.external&&(n.start==null||n.end==null)],
+   ['unknown','Срок не подтверждён','warning',n.risk==='unknown'||n.cutoffRisk==='unknown'],
+   ['noSprint','Не назначен спринт','warning',n.noSprint]
+  ].filter(x=>x[3]).map(([id,label,severity])=>({id,label,severity}));
+ }
  function riskReasons(n,model){
-  const reasons=[];
+  const reasons=[];if(signals(n).some(s=>s.id==='dates'))reasons.push('Нет полного интервала: проверьте начало и окончание задачи либо даты назначенного спринта.');
   if(n.cutoffLate)reasons.push(`Окончание ${date(n.end)} позже отсечки ${date(model.cutoff)} на ${n.cutoffLateDays} календ. дн.`);
   if(n.cutoffOverdue)reasons.push(`Отсечка ${date(model.cutoff)} уже прошла, а задача не завершена по общим правилам статусов.`);
   if(n.late&&n.rootDue!=null&&n.end!=null)reasons.push(`Окончание ${date(n.end)} позже Due Date фичи ${n.root} (${date(n.rootDue)}) на ${Math.ceil((n.end-n.rootDue)/DAY)} календ. дн.`);
@@ -202,5 +212,5 @@ if(item[0]==='plans'||/^(snapshots|scenarios):/.test(item[0])){if(!Array.isArray
   const plan=[];for(const [field,title]of [['cutoff','Отсечка'],['releaseDate','Дата релиза']])if(before[field]!==after[field])plan.push({field:title,before:before[field],after:after[field]});
   return {rows,plan,added:rows.filter(r=>r.kind==='added').length,removed:rows.filter(r=>r.kind==='removed').length,changed:rows.filter(r=>r.kind==='changed').length};
  }
- return {backupSuffix,backupEntries,periodLoad,scenario,progress,capacityStatus,snapshot,compareSnapshots,riskReasons,dependencyReason,excluded,compactAI,applyCutoff,exportModel,scope,componentIds,fieldText,DAY,KEY,quote,fieldJql,defaults,config,day,date,parentRef,team,sprintIds,schedule,build};
+ return {signals,backupSuffix,backupEntries,periodLoad,scenario,progress,capacityStatus,snapshot,compareSnapshots,riskReasons,dependencyReason,excluded,compactAI,applyCutoff,exportModel,scope,componentIds,fieldText,DAY,KEY,quote,fieldJql,defaults,config,day,date,parentRef,team,sprintIds,schedule,build};
 })();

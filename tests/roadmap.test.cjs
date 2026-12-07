@@ -139,3 +139,11 @@ test('dependency cycles preserve branch order, self loops, duplicate edges and u
  const model=R.build([a,b,d,e].map(issue=>({issue,level:0})),c,prefs);
  assert.deepEqual(new Set(model.cycles),new Set(['D-1','D-2','D-3','D-4']));assert.equal(model.cycles.length,4);assert.ok(!model.cycles.includes('D-9'));
 });
+
+test('shared warnings include overdue branches and missing intervals independently',()=>{
+ const overdue={key:'D-1',overdue:true,risk:'late',start:1,end:2,children:[]};
+ assert.ok(R.signals(overdue).some(s=>s.id==='due'&&s.severity==='danger'));
+ assert.ok(R.signals({...overdue,start:null,end:null}).some(s=>s.id==='dates'));
+ assert.equal(R.signals({external:true,start:null,end:null}).some(s=>s.id==='dates'),false);
+ assert.equal(R.signals({start:1,end:2,children:[]}).length,0);
+});
