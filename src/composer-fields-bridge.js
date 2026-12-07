@@ -1,6 +1,21 @@
 /* Select2 values live in Jira's JS world. This bridge only reads/writes local widgets. */
 (()=>{
  if(globalThis.jbpTemplateFieldsBridge)return;globalThis.jbpTemplateFieldsBridge=true;
+ const editors=new WeakMap();let registry;
+ function bindRegistry(){try{const r=globalThis.require?.('jira/editor/registry');if(r&&r!==registry){registry=r;r.on('register',entry=>{entry.rteInstance?.then(instance=>{if(entry.textArea?.isConnected)editors.set(entry.textArea,instance.editor);});entry.onUnregister?.(()=>editors.delete(entry.textArea));});}}catch{}}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bindRegistry,{once:true});else bindRegistry();
+ function richEditor(n){
+  bindRegistry();
+  let manager=globalThis.tinymce||globalThis.tinyMCE;try{manager=manager||globalThis.require?.('tinymce');}catch{}
+  const editor=editors.get(n)||manager?.get?.(n.id);return editor?.getElement?.()===n&&!editor.isHidden?.()&&editor.getBody?.()?.isConnected?editor:null;
+ }
+ document.addEventListener('jbp-template-rich',e=>{
+  const n=e.target;if(!(n instanceof HTMLTextAreaElement)||n.name!=='description'||!n.isConnected||!n.closest('form')||n.disabled||n.readOnly)return;
+  try{const editor=richEditor(n);if(!editor)return;const request=JSON.parse(n.getAttribute('data-jbp-rich-request')||'{}');
+   if(request.op==='set'){if(typeof request.html!=='string'||request.html.length>500000)throw Error('Invalid content');editor.undoManager.transact(()=>editor.setContent(request.html,{format:'html'}));editor.fire?.('change');}
+   n.setAttribute('data-jbp-rich-response',JSON.stringify({ok:true,html:editor.getContent({format:'html'})}));
+  }catch{n.setAttribute('data-jbp-rich-response',JSON.stringify({ok:false}));}
+ });
  document.addEventListener('jbp-template-widget',e=>{
   const n=e.target;if(!(n instanceof HTMLInputElement||n instanceof HTMLSelectElement)||!n.isConnected||!n.closest('form')||! /^(?:customfield_\d+|labels|components|fixVersions|versions|priority|assignee|reporter)$/.test(n.name))return;
   const $=globalThis.AJS?.$||globalThis.jQuery;if(!$?.fn?.select2||!$(n).data('select2'))return;

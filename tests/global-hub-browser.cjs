@@ -6,7 +6,7 @@ const {chromium}=require('playwright'),path=require('node:path'),assert=require(
  await page.exposeFunction('rpc',m=>{calls.push(m);if(m.type==='quickNavigation')return {ok:true,data:{profile:{history:false,restorePosition:false,shortcut:false},recents:[],queue:[],views:[]}};return {ok:true,data:{}};});
  await page.addInitScript(()=>{globalThis.chrome={runtime:{sendMessage:rpc,onMessage:{addListener(){}}},storage:{onChanged:{addListener(){},removeListener(){}}}};});
  await page.goto('https://jira.example/secure/Dashboard.jspa');
- for(const file of ['compact-panel','ui-theme','jira-theme','composer-core','composer-fields','composer-builder','composer','quick-navigation-core','quick-navigation','ui-navigation','jira-shell'])await page.addScriptTag({path:path.join(__dirname,'../src/'+file+'.js')});
+ for(const file of ['compact-panel','ui-theme','jira-theme','composer-core','composer-rich','composer-fields','composer-builder','composer','quick-navigation-core','quick-navigation','ui-navigation','jira-shell'])await page.addScriptTag({path:path.join(__dirname,'../src/'+file+'.js')});
  const hub=page.getByRole('button',{name:'JBP',exact:true});await hub.waitFor();assert.equal(await hub.count(),1);
  assert.equal(await page.getByRole('button',{name:/В очередь|Личная очередь|Закрепить открытую задачу/}).count(),0);
  const labels=['Локальные черновики и шаблоны','Быстрый переход','Разделы JBP'];
