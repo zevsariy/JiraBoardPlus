@@ -1,5 +1,5 @@
 /* One navigation model for extension pages, popup and the Jira workspace. */
-globalThis.JbpNavigation={groups:[
+globalThis.JbpNavigation={externalSections:['control','diagnostics','onboarding'],groups:[
   {title:'Работа с командой',items:[['control','Контроль команды'],['metrics','Метрики'],['roadmap','Роадмэп'],['report','JQL-отчёты'],['tools','Подготовка к refinement']]},
   {title:'Обслуживание',items:[['diagnostics','Диагностика Jira'],['settings','Настройки']]},
   {title:'Помощь',items:[['help','Справка'],['onboarding','Первоначальная настройка']]}
