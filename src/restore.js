@@ -21,7 +21,6 @@
  async function inspect(archive,seq){const next=await send('inspect',{archive});if(seq!==revision)return;plan=next;render();}
  $('restore-source').onchange=safe(async()=>{if(busy)return;reset();const seq=revision,file=$('restore-source').files[0];if(!file)return;if(file.size>25000000)throw Error('Файл больше 25 МБ.');status('Проверка файла…');const archive=JSON.parse(await file.text());if(seq!==revision)return;await inspect(archive,seq);});
  $('restore-export').onclick=safe(async()=>{download(await send('export'),'board-plus-settings.json');status('Текущие настройки переданы в загрузки браузера. Ключи ИИ исключены.');});
- $('restore-export-secrets').onclick=safe(async()=>{download(await send('export',{includeSecrets:true}),'jira-board-plus-settings-with-token.json');status('Настройки Jira и ИИ, включая токен, переданы в загрузки браузера.');});
  $('restore-backup-download').onclick=safe(async()=>{download(await send('backup'),'board-plus-before-restore.json');status('Копия до последнего восстановления передана в загрузки браузера.');});
  $('restore-backup-preview').onclick=safe(async()=>{if(busy)return;reset();const seq=revision;await inspect(await send('backup'),seq);});
  $('restore-select-all').onclick=()=>{for(const n of document.querySelectorAll('[data-restore-id]:not(:disabled)'))n.checked=true;update();};

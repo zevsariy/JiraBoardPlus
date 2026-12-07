@@ -130,3 +130,9 @@ test('private restore permission, concurrent key and write failures never partia
  }
  const f=fixture();await assert.rejects(f.c.restoreMessage({op:'export',includeSecrets:true},{id:'fixture',url:root+'/browse/DEMO-1'}));
 });
+
+test('general v2 archive restores AI token while legacy general archives keep existing key',async()=>{
+ const f=fixture(),archive={schema:'jira-board-plus/local-archive/v2',data:{jbpAI:{...f.state.jbpAI,key:'general-token'},jbpReportsV1:f.state.jbpReportsV1}};
+ const p=await f.call('inspect',{archive});assert.doesNotMatch(JSON.stringify(p),/general-token/);await f.call('apply',{token:p.token,selected:['jbpAI']});assert.equal(f.state.jbpAI.key,'general-token');assert.equal(f.state.jbpAI.enabled,true);
+ archive.schema='jira-board-plus/local-archive/v1';archive.data.jbpAI.key='ignored';const old=await f.call('inspect',{archive});await f.call('apply',{token:old.token,selected:['jbpAI']});assert.equal(f.state.jbpAI.key,'general-token');
+});
