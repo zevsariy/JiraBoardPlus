@@ -2,7 +2,7 @@ async function restoreMessage(message,sender){
  if(sender.id!==chrome.runtime.id||sender.url!==chrome.runtime.getURL('restore.html'))throw Error('Откройте восстановление настроек расширения.');
  const R=JbpRestore,sessionKey='jbpRestorePreview:'+String(sender.tab?.id??'page');
  const fingerprint=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value??null))))).map(b=>b.toString(16).padStart(2,'0')).join('');
- if(message.op==='export')return R.exportSettings(await chrome.storage.local.get(null));
+ if(message.op==='export')return R.exportSettings(await chrome.storage.local.get(null),message.includeSecrets===true);
  if(message.op==='backup'){const b=(await chrome.storage.local.get('jbpRestoreBackup')).jbpRestoreBackup;if(!b)throw Error('Копии пока нет. Она появится перед первым восстановлением.');return b;}
  if(message.op==='inspect'){
   const parsed=R.parse(message.archive),all=await chrome.storage.local.get(null),base=R.connection(all.jbpReportsV1||{}).baseUrl;
@@ -16,8 +16,9 @@ async function restoreMessage(message,sender){
   }
   const token=crypto.randomUUID(),plan={token,base,sourceBase:parsed.base,createdAt:Date.now(),rows};
   await chrome.storage.session.set({[sessionKey]:plan});
-  const needsPermission=!!parsed.base&&!await chrome.permissions.contains({origins:[new URL(parsed.base).origin+'/*']});
-  return {token,base:parsed.base,needsPermission,rows:rows.map(({hash,value,...row})=>row),ignored:parsed.ignored};
+  const permissions=[];for(const [section,url]of [['connection',parsed.base],['jbpAI',rows.find(r=>r.id==='jbpAI')?.after.enabled&&rows.find(r=>r.id==='jbpAI')?.after.endpoint]])if(url){const origin=new URL(url).origin+'/*';if(!await chrome.permissions.contains({origins:[origin]}))permissions.push({section,origin});}
+  const masked=value=>value&&typeof value==='object'&&Object.hasOwn(value,'key')?{...value,key:value.key?'Токен задан (скрыт)':'Токен отсутствует'}:value;
+  return {token,base:parsed.base,needsPermission:permissions.some(p=>p.section==='connection'),permissions,rows:rows.map(({hash,value,...row})=>({...row,tokenChanged:row.key==='jbpAI'&&Object.hasOwn(value,'key')&&row.before?.key!==row.after?.key,before:masked(row.before),after:masked(row.after)})),ignored:parsed.ignored};
  }
  if(message.op!=='apply')throw Error('Неизвестная операция восстановления.');
  return serial(()=>navigator.locks.request('jbp-control-store',()=>JbpStorage.transaction(async raw=>{
@@ -35,7 +36,8 @@ async function restoreMessage(message,sender){
   if(ids.includes('connection')&&connection.baseUrl&&!await chrome.permissions.contains({origins:[new URL(connection.baseUrl).origin+'/*']}))throw Error('Предоставьте доступ к Jira перед восстановлением подключения.');
   // One write contains both the pre-apply settings archive and the selected changes.
   // Never clear storage or replace result/snapshot/note collections.
-  const backup=R.exportSettings(all);
+  if(updates.jbpAI?.enabled&&updates.jbpAI.endpoint&&!await chrome.permissions.contains({origins:[new URL(updates.jbpAI.endpoint).origin+'/*']}))throw Error('Предоставьте доступ к API ИИ перед восстановлением подключения.');
+  const backup=R.exportSettings(all,selected.some(r=>r.key==='jbpAI'&&Object.hasOwn(r.value,'key')));
   if(JSON.stringify(backup).length>R.MAX)throw Error('Копия настроек больше 25 МБ. Изменения не применены.');
   await raw.set({...updates,jbpRestoreBackup:backup});
   await chrome.storage.session.remove(sessionKey).catch(()=>{});

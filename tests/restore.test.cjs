@@ -105,3 +105,28 @@ test('project list round trips, legacy archives keep other projects without rese
  await f.call('apply',{token:plan.token,selected:['connection']});assert.deepEqual(structuredClone(f.state.jbpReportsV1.projects),['DEMO','THIRD']);assert.deepEqual(f.state.jbpReportsV1.results,before.results);
  const legacy=await f.call('inspect',{archive:f.archive({jbpReportsV1:{baseUrl:root,project:'THIRD'}})});await f.call('apply',{token:legacy.token,selected:['connection']});assert.deepEqual(structuredClone(f.state.jbpReportsV1.projects),['DEMO','THIRD']);
 });
+
+test('explicit private backup restores Jira and AI token into fresh profile without exposing token in preview',async()=>{
+ const f=fixture();f.state.jbpReportsV1.projects=['DEMO','SUPPORT'];
+ for(const extra of [{},{includeSecrets:'true'}])assert.equal((await f.call('export',extra)).data.jbpAI.key,undefined);
+ const archive=await f.call('export',{includeSecrets:true});assert.equal(archive.data.jbpAI.key,'secret');assert.equal(archive.data.jbpAI.enabled,true);
+ const g=fixture();for(const key of Object.keys(g.state))delete g.state[key];g.state.unrelated={keep:true};
+ const plan=await g.call('inspect',{archive});assert.doesNotMatch(JSON.stringify(plan),/"secret"/);assert.equal(plan.rows.find(r=>r.id==='jbpAI').tokenChanged,true);
+ await g.call('apply',{token:plan.token,selected:['connection','jbpAI']});assert.equal(g.state.jbpAI.key,'secret');assert.equal(g.state.jbpAI.enabled,true);assert.equal(g.state.jbpAI.model,'old');assert.deepEqual(g.state.jbpReportsV1.projects,['DEMO','SUPPORT']);assert.deepEqual(g.state.unrelated,{keep:true});
+});
+test('private token-only restore supports masked preview and exact rollback',async()=>{
+ const f=fixture(),archive=await f.call('export',{includeSecrets:true});archive.data.jbpAI.key='replacement-token';
+ const p=await f.call('inspect',{archive});const row=p.rows.find(r=>r.id==='jbpAI');assert.equal(row.changed,true);assert.equal(row.tokenChanged,true);assert.doesNotMatch(JSON.stringify(p),/replacement-token|"secret"/);
+ await f.call('apply',{token:p.token,selected:['jbpAI']});assert.equal(f.state.jbpAI.key,'replacement-token');assert.equal(f.state.jbpRestoreBackup.data.jbpAI.key,'secret');
+ const undo=await f.call('inspect',{archive:await f.call('backup')});await f.call('apply',{token:undo.token,selected:['jbpAI']});assert.equal(f.state.jbpAI.key,'secret');assert.equal(f.state.jbpAI.enabled,true);
+});
+test('private restore permission, concurrent key and write failures never partially change settings',async()=>{
+ for(const failure of ['permission','concurrent','write']){
+ const f=fixture(),archive=await f.call('export',{includeSecrets:true});archive.data.jbpAI.key='replacement-token';archive.data.jbpTheme='light';
+ if(failure==='permission')f.deny();const p=await f.call('inspect',{archive});
+ if(failure==='permission')assert.ok(p.permissions.some(p=>p.section==='jbpAI'));
+ if(failure==='concurrent')f.state.jbpAI.key='newer-token';if(failure==='write')f.fail();const before=JSON.stringify(f.state);
+ await assert.rejects(f.call('apply',{token:p.token,selected:['jbpAI','jbpTheme']}));assert.equal(JSON.stringify(f.state),before);
+ }
+ const f=fixture();await assert.rejects(f.c.restoreMessage({op:'export',includeSecrets:true},{id:'fixture',url:root+'/browse/DEMO-1'}));
+});

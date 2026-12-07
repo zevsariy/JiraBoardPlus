@@ -1,6 +1,6 @@
 /* Settings only: imported result data never becomes a storage write. */
 globalThis.JbpRestore=(()=>{
- const SCHEMA='jira-board-plus/settings-archive/v1',MAX=25000000;
+ const SCHEMA='jira-board-plus/settings-archive/v1',PRIVATE_SCHEMA='jira-board-plus/settings-with-secrets/v1',MAX=25000000;
  const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
  const pick=(v,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(v||{},k)).map(k=>[k,v[k]]));
  const copy=v=>JSON.parse(JSON.stringify(v));
@@ -19,7 +19,7 @@ globalThis.JbpRestore=(()=>{
   if(v.mode==='jql'){if(typeof v.jql!=='string'||v.jql.length>10000)throw Error('Некорректный JQL роадмэпа.');c.jql=v.jql;}
   return c; // Empty selections are persisted drafts; the roadmap validates them before loading Jira.
  }
- function rows(data,base){
+ function rows(data,base,includeSecrets=false){
   const result=[],ignored=[];
   const add=(id,key,label,value,path='')=>result.push({id,key,label,value,path});
   for(const [key,v]of Object.entries(data)){
@@ -30,7 +30,7 @@ globalThis.JbpRestore=(()=>{
    else if(key==='jbpRefinement'){if(!object(v))throw Error('Некорректные правила refinement.');add(key,key,'Правила refinement',JbpTools.settings(v));}
    else if(key==='jbpNetworkConfig'){const b=new JbpBudget();b.configure(v);add(key,key,'Лимиты запросов',b.config);}
    else if(key==='jbpTheme'){if(!['system','light','dark'].includes(v))throw Error('Некорректная тема.');add(key,key,'Тема интерфейса',v);}
-   else if(key==='jbpAI'){if(!object(v))throw Error('Некорректные настройки ИИ.');const c=pick(JbpAI.config(pick(v,aiKeys)),aiKeys);add(key,key,'ИИ — ключ API сохраняется, активация не переносится',{...c,enabled:false});}
+   else if(key==='jbpAI'){if(!object(v))throw Error('Некорректные настройки ИИ.');const c=JbpAI.config(pick(v,includeSecrets?[...aiKeys,'key']:aiKeys));add(key,key,includeSecrets?'Подключение ИИ, включая API-токен':'ИИ — ключ API сохраняется, активация не переносится',includeSecrets?c:{...pick(c,aiKeys),enabled:false});}
    else if(key==='jbpControlRules'){if(!object(v)||JbpConnection.normalize(v.baseUrl)!==base)throw Error('Правила рисков относятся к другой Jira.');add(key,key,'Правила рисков',{baseUrl:base,rules:JbpControl.rules(v.rules)});}
    else if(key==='jbpControlV1'){if(v?.config&&Object.keys(v.config).length){const c=controlConfig(v.config);if(c.baseUrl&&c.baseUrl!==base)throw Error('Параметры анализа относятся к другой Jira.');add(key,key,'Параметры анализа команды',c,'config');}}
    else {
@@ -53,8 +53,8 @@ globalThis.JbpRestore=(()=>{
   }
   if(result.length>500)throw Error('Слишком много разделов настроек.');return {rows:result,ignored};
  }
- function parse(input){if(!object(input)||![SCHEMA,'jira-board-plus/local-archive/v1'].includes(input.schema)||!object(input.data)||JSON.stringify(input).length>MAX)throw Error('Выберите архив настроек или общий локальный архив Board Plus до 25 МБ.');safe(input);const base=connection({baseUrl:input.baseUrl,...input.data.jbpReportsV1}).baseUrl;const parsed=rows(input.data,base);return {base,...parsed};}
- function current(row,all){const value=all[row.key];if(row.path==='connection')return connection(value||{});if(row.path==='queries')return (value?.queries||[]).map(q=>JbpReports.validate(q));if(row.path)return value?.[row.path]??{};if(row.key==='jbpAI')return pick(value||{},aiKeys);return value??null;}
+ function parse(input){if(!object(input)||![SCHEMA,PRIVATE_SCHEMA,'jira-board-plus/local-archive/v1'].includes(input.schema)||!object(input.data)||JSON.stringify(input).length>MAX)throw Error('Выберите архив настроек или общий локальный архив Board Plus до 25 МБ.');safe(input);const base=connection({baseUrl:input.baseUrl,...input.data.jbpReportsV1}).baseUrl;const parsed=rows(input.data,base,input.schema===PRIVATE_SCHEMA);return {base,...parsed};}
+ function current(row,all){const value=all[row.key];if(row.path==='connection')return connection(value||{});if(row.path==='queries')return (value?.queries||[]).map(q=>JbpReports.validate(q));if(row.path)return value?.[row.path]??{};if(row.key==='jbpAI')return pick(value||{},Object.hasOwn(row.value,'key')?[...aiKeys,'key']:aiKeys);return value??null;}
  function merged(row,all){const old=all[row.key];if(row.key.startsWith('jbpNativeDashboard:'))return {...old,...JbpNativeDashboard.profile(row.value),revision:(old?.revision||0)+1};if(row.key.startsWith('jbpBoardWorkspace:'))return {...old,...JbpBoardWorkspaceCore.profile(row.value),revision:(old?.revision||0)+1};if(row.path==='connection')return {...(old||{queries:[],results:{},jobs:{},fieldNames:{}}),...row.value};if(row.path==='queries'){
    const queries=copy(old?.queries||[]),known=new Set(queries.map(q=>JSON.stringify({...JbpReports.validate(q),enabled:false})));
    for(const q of row.value){const signature=JSON.stringify(q);if(!known.has(signature)){known.add(signature);queries.push({...q,id:crypto.randomUUID(),nextRun:Date.now()+q.minutes*60000,lastError:''});}}
@@ -63,10 +63,10 @@ globalThis.JbpRestore=(()=>{
   if(row.path){const value=merge(old?.[row.path]||{},row.value);if(row.path==='profile')JbpSprint.profile(value);return {...(old||{}),[row.path]:value};}
   if(object(row.value)){const value=merge(object(old)?old:{},row.value);if(row.key==='jbpBoardPrefs')JbpBoard.validate(value);return value;}return row.value;
  }
- function exportSettings(all){const base=connection(all.jbpReportsV1||{}).baseUrl,data={jbpReportsV1:{...connection(all.jbpReportsV1||{}),queries:all.jbpReportsV1?.queries||[]},jbpBoardPrefs:{...JbpBoard.defaults,...all.jbpBoardPrefs},jbpRefinement:all.jbpRefinement||JbpTools.settings({types:[{name:'*',checks:{estimate:true,description:true,team:true}}]}),jbpNetworkConfig:all.jbpNetworkConfig||{concurrency:2,intervalMs:500},jbpTheme:all.jbpTheme||'system',jbpAI:all.jbpAI||{enabled:false,board:true,sprint:true,roadmap:false}};
+ function exportSettings(all,includeSecrets=false){const base=connection(all.jbpReportsV1||{}).baseUrl,data={jbpReportsV1:{...connection(all.jbpReportsV1||{}),queries:all.jbpReportsV1?.queries||[]},jbpBoardPrefs:{...JbpBoard.defaults,...all.jbpBoardPrefs},jbpRefinement:all.jbpRefinement||JbpTools.settings({types:[{name:'*',checks:{estimate:true,description:true,team:true}}]}),jbpNetworkConfig:all.jbpNetworkConfig||{concurrency:2,intervalMs:500},jbpTheme:all.jbpTheme||'system',jbpAI:all.jbpAI||{enabled:false,board:true,sprint:true,roadmap:false}};
   for(const [key,v]of Object.entries(all))if(['jbpAI','jbpControlRules','jbpControlV1'].includes(key)||/^jbp(Sprint|Roadmap|Dashboard|BoardWorkspace|NativeDashboard):/.test(key)){if(key==='jbpControlRules'&&v?.baseUrl!==base||key==='jbpControlV1'&&v?.config?.baseUrl&&v.config.baseUrl!==base)continue;data[key]=/^jbpSprint:/.test(key)&&v?.profile?{...v,profile:{...JbpSprint.defaults,...v.profile}}:v;}
-  const clean={};const parsed=rows(data,base);for(const row of parsed.rows){if(row.path==='connection')clean[row.key]={...clean[row.key],...row.value};else if(row.path)clean[row.key]={...clean[row.key],[row.path]:row.value};else clean[row.key]=row.value;}
-  return {schema:SCHEMA,at:new Date().toISOString(),baseUrl:base,data:clean};
+  const clean={};const parsed=rows(data,base,includeSecrets);for(const row of parsed.rows){if(row.path==='connection')clean[row.key]={...clean[row.key],...row.value};else if(row.path)clean[row.key]={...clean[row.key],[row.path]:row.value};else clean[row.key]=row.value;}
+  return {schema:includeSecrets?PRIVATE_SCHEMA:SCHEMA,at:new Date().toISOString(),baseUrl:base,data:clean};
  }
- return {SCHEMA,MAX,parse,rows,current,merged,exportSettings,pick,connection};
+ return {SCHEMA,PRIVATE_SCHEMA,MAX,parse,rows,current,merged,exportSettings,pick,connection};
 })();
