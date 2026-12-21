@@ -10,7 +10,7 @@ const JbpSwimlanes = (() => {
   };
   async function load(config, search) {
     const {jql, field, openRoots, activeOnly} = config;
-    if (!jql || (!config.components && !/^customfield_\d+$/.test(field))) throw Error('Укажите JQL и ID поля связи на эпике');
+    if (!jql || (!config.components && !/^customfield_\d+$/.test(field))) throw Error('Введите JQL и выберите поле связи с родителем или укажите его ID');
     const roots = config.components ? [] : await search(jql, ['summary','status']);
     const groups = new Map(roots.map(root => [keyOf(root), {root, keys:[]}]));
     if (groups.size !== roots.length || roots.some(r=>!/^\d+$/.test(r.id))) throw Error('Проверьте результаты поиска');
@@ -65,7 +65,7 @@ const JbpSwimlanes = (() => {
     }));
   }
 
-  function plan(groups, rows, saved) {
+  function plan(groups, rows, saved, components = false) {
     const actions = [];
     for (const group of groups) {
       const record = saved[group.id];
@@ -79,6 +79,7 @@ const JbpSwimlanes = (() => {
       actions.push({...group,row,name,kind});
     }
     for (const [id,record] of Object.entries(saved)) {
+      if (id.startsWith("component-") !== components) continue;
       if (!record.id || groups.some(g=>g.id===id)) continue;
       const row = rows.find(r=>r.id===record.id);
       actions.push({id,row,name:row?.name || record.name,reason:'Вне JQL или нет доступа',

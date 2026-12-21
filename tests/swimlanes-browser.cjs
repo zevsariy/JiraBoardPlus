@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
   const page=await browser.newPage();
   page.on('pageerror',console.error);
   page.setDefaultTimeout(3000);
-  let count=0;
+  let count=0,fieldRequests=0;
   await page.route('**/*',route=>{
     if(route.request().isNavigationRequest()) return route.fulfill({contentType:'text/html',body:`
       <table id="ghx-swimlane-table"><tbody><tr><td><input name="name"><textarea id="ghx-swimlane-jql-create"></textarea><input type="submit"></td></tr></tbody></table>
@@ -37,6 +37,10 @@ const assert=require('node:assert/strict');
         nameInput.value=query.value='';
       };
       </script>`});
+    if(route.request().url().endsWith('/field')){
+      fieldRequests++;
+      return route.fulfill({json:[{id:'customfield_8',name:'Parent Link'},{id:'summary',name:'Summary'}]});
+    }
     assert.match(route.request().url(),/rest\/api\/2\/search$/);
     const issues=Array.from({length:Math.min(2,++count)},(_,i)=>({id:String(i),key:'QA-'+(i+1),fields:{components:[{id:'4',name:'Payments'}]}}));
     return route.fulfill({json:{issues,total:issues.length,startAt:0}});
@@ -44,7 +48,17 @@ const assert=require('node:assert/strict');
   await page.goto('https://jira.example/secure/RapidView.jspa?rapidView=4&tab=swimlanes');
   for(const name of ['swimlanes-core','swimlanes'])await page.addScriptTag({path:'src/'+name+'.js'});
   await page.locator('summary').press('Enter');
-  await page.locator('select').selectOption('components');
+  assert.equal(fieldRequests,0);
+  await page.getByText('Выбрать поле').click();
+  const picker=page.getByLabel('Поле связи из Jira');
+  await picker.selectOption({label:'Parent Link · customfield_8'});
+  assert.equal(await page.locator('#jbp-parent-id').inputValue(),'customfield_8');
+  await picker.selectOption({label:'Ввести ID вручную'});
+  await page.getByText('Выбрать поле').click();
+  await picker.waitFor({state:'visible'});
+  assert.equal(fieldRequests,1);
+  assert.equal(await picker.inputValue(),'customfield_8');
+  await page.locator('#jbp-source').selectOption('components');
   await page.locator('#jbp-lanes input').first().fill('project = QA');
   assert.equal(count,0);
   const preview=page.getByText('Предпросмотр'),apply=page.getByText('Применить к общей доске');

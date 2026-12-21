@@ -50,33 +50,91 @@
     if (issues.length!==total || new Set(issues.map(i=>i.id)).size!==total) throw Error('Результаты изменились');
     return issues;
   }
-  search.fields = ()=>request('field');
+  let fieldList;
+  search.fields = ()=>fieldList ??= request('field').catch(error=>{fieldList=null;throw error;});
 
   function mount(table) {
     const panel = document.createElement('details');
     panel.id = 'jbp-lanes';
     panel.style.cssText = 'padding:12px;margin:12px 0;border:1px solid var(--ds-border,#dfe1e6);border-radius:4px';
-    panel.innerHTML = `<summary style="cursor:pointer;font-weight:600">JBP · Свимлейны по родителям и компонентам эпиков</summary>
-      <div class="aui" style="display:grid;gap:10px;margin-top:12px">
-        <label>Группировать по <select><option value="parents">Родительской задаче эпика</option><option value="components">Компоненту эпика</option></select></label>
-        <label><span>JQL родительских задач</span> <input class="text long-field" style="width:70%" placeholder="project = ABC AND issuetype = Feature"></label>
-        <label>Поле родителя на эпике <input class="text" placeholder="customfield_12345"></label>
-        <label><input type="checkbox"> Исключить закрытых родителей</label>
-        <label><input type="checkbox"> Требовать хотя бы одну открытую задачу в эпиках (по доступным вам задачам во всей Jira)</label>
-        <div><button type="button" class="aui-button">Предпросмотр</button> <button type="button" class="aui-button aui-button-primary" disabled>Применить к общей доске</button></div>
+    panel.innerHTML = `<summary style="cursor:pointer;font-weight:600">JBP · Настроить свимлейны</summary>
+      <style>
+        #jbp-lanes .lane-form { display:grid; gap:10px; margin-top:14px; max-width:1200px }
+        #jbp-lanes .lane-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:12px }
+        #jbp-lanes .lane-fields label { font-weight:600; display:block; margin-bottom:4px }
+        #jbp-lanes .lane-fields :is(input,select) { width:100%; min-width:0; height:32px; box-sizing:border-box; border:1px solid var(--ds-border-input,#8590a2); border-radius:3px; padding:4px 8px; color:inherit; background:var(--ds-background-input,white) }
+        #jbp-lanes .lane-line { display:flex; gap:8px; align-items:center; flex-wrap:wrap }
+        #jbp-lanes .lane-line input { flex:1 1 155px }
+        #jbp-lanes .lane-hint { color:var(--ds-text-subtle,#44546f); font-size:13px }
+        #jbp-lanes [hidden] { display:none!important }
+        #jbp-lanes .results:empty {display:none}
+      </style>
+      <div class="lane-form">
+        <div class="lane-fields">
+          <div><label for="jbp-source">Группировать по</label>
+            <select id="jbp-source"><option value="parents">Родительской задаче</option><option value="components">Полю Components в Jira</option></select></div>
+          <div><label for="jbp-root-jql">JQL родительских задач</label><input id="jbp-root-jql" aria-describedby="jbp-source-help"></div>
+          <div class="lane-parent"><label for="jbp-parent-id">Связь эпика с родителем</label>
+            <div class="lane-line"><input id="jbp-parent-id" placeholder="customfield_12345" aria-describedby="jbp-source-help">
+              <button type="button" class="aui-button" data-lookup>Выбрать поле</button></div>
+            <select hidden aria-label="Поле связи из Jira"></select>
+          </div>
+        </div>
+        <div class="lane-hint" id="jbp-source-help"></div>
+        <label><input type="checkbox"> Только незакрытые родительские задачи</label>
+        <label><input type="checkbox"> Только группы с открытыми задачами в эпиках <span class="lane-hint">Учитываются доступные вам задачи, в том числе вне доски.</span></label>
+        <div class="lane-line"><button type="button" class="aui-button" data-preview>Предпросмотр</button>
+          <button type="button" class="aui-button aui-button-primary" disabled>Применить к общей доске</button>
+          <span class="lane-hint">Изменения увидят все участники доски.</span></div>
         <div role="status"></div><div class="results"></div>
       </div>`;
     table.before(panel);
     const [jql,field,openRoots,activeOnly] = panel.querySelectorAll('input');
-    const mode = panel.querySelector('select');
+    const [mode,picker] = panel.querySelectorAll('select');
+    const [lookup,preview,apply] = panel.querySelectorAll('button');
     function showMode(){
       const components = mode.value==='components';
-      field.parentElement.hidden=openRoots.parentElement.hidden=components;
+      field.closest('.lane-parent').hidden=openRoots.parentElement.hidden=components;
       jql.previousElementSibling.textContent=components?'JQL для эпиков без ORDER BY':'JQL родительских задач';
-      jql.placeholder=components?'project = ABC':'project = ABC AND issuetype = Feature';
+      jql.placeholder=components?'project = ABC':'key in (ABC-1, ABC-2)';
+      panel.querySelector('#jbp-source-help').textContent=components?
+        'Группировка по полю Components на эпике. Эпики без компонента пропускаются.':
+        'Родитель → эпики → задачи доски. Тип родителя определяет ваш JQL. Выберите поле на эпике, которое хранит ссылку на родителя, или введите ID поля.';
     }
     mode.onchange=showMode;
-    const [preview,apply] = panel.querySelectorAll('button');
+    lookup.onclick=async()=>{
+      lookup.disabled=true;
+      try {
+        const fields=(await search.fields()).filter(f=>/^customfield_\d+$/.test(f.id) && f.searchable!==false);
+        if (!fields.length) throw Error('Нет доступных полей');
+        fields.sort((a,b)=>a.name.localeCompare(b.name));
+        picker.replaceChildren(new Option('Ввести ID вручную',''),...fields.map(f=>new Option(f.name+' · '+f.id,f.id)));
+        if (fields.some(f=>f.id===field.value)) picker.value=field.value;
+        else {
+          const placeholder=new Option('Выберите поле связи','');
+          placeholder.disabled=true;
+          picker.prepend(placeholder);
+          picker.selectedIndex=0;
+        }
+        picker.hidden=false;
+        if (picker.selectedIndex===0 && picker.options[0].disabled) {
+          field.dispatchEvent(new Event('input',{bubbles:true}));
+        }
+        field.parentElement.hidden=true;
+        field.closest('.lane-parent').querySelector('label').htmlFor=picker.id='jbp-parent-choice';
+        picker.focus();
+      } catch(error){status.textContent=error.message+' Введите ID поля вручную.';}
+      finally {lookup.disabled=false;}
+    };
+    picker.onchange=()=>{
+      if (picker.value) field.value=picker.value;
+      else {
+        picker.hidden=true;
+        field.parentElement.hidden=false;
+        field.closest('.lane-parent').querySelector('label').htmlFor=field.id;
+        field.focus();
+      }
+    };
     const status = panel.querySelector('[role=status]');
     const results = panel.querySelector('.results');
     let state, snapshot, actions, config;
@@ -128,10 +186,15 @@
         const info = document.createElement('div');
         info.textContent = action.kind==='Конфликт' ? 'Строка изменена, отсутствует или уже существует. Проверьте вручную.' :
           action.reason || (action.kind==='Обновить' ? action.row.query+' → ' : '')+action.query;
+        info.className='lane-hint';
+        if (action.key && !config.components && !action.name.startsWith(action.key+' — '))
+          info.prepend(action.key+' · ');
         label.append(info);
         results.append(label);
       }
-      status.textContent = actions.length ? 'Проверьте выбор. Удаление подтверждается отдельно в Jira. Названия сохраняются.' : 'Нет подходящих родителей. Проверьте JQL.';
+      status.textContent = !actions.length ? 'Групп нет. Проверьте JQL и связи эпиков.' :
+        actions.every(a=>a.kind==='Без изменений') ? 'Все строки актуальны. Ручные названия сохранены.' :
+        'Проверьте выбор. Ручные названия сохраняются. Удаление подтверждается отдельно в Jira.';
     }
     panel.addEventListener('input',event=>{
       if (!results.contains(event.target)) {
@@ -142,23 +205,24 @@
       apply.disabled = !actions?.some(a=>a.box?.checked);
     });
     async function run(fn) {
-      mode.disabled = preview.disabled = apply.disabled = true;
+      picker.disabled = lookup.disabled = mode.disabled = preview.disabled = apply.disabled = true;
       panel.querySelectorAll('input').forEach(e=>e.disabled=true);
       try { await fn(); }
       catch(error) { actions=[]; results.replaceChildren(); status.textContent='Остановлено. '+error.message+' Проверьте строки перед повтором.'; }
       finally {
-        mode.disabled=preview.disabled=false;
+        picker.disabled=lookup.disabled=mode.disabled=preview.disabled=false;
         panel.querySelectorAll('input').forEach(e=>e.disabled=false);
         apply.disabled=!actions?.some(a=>a.box?.checked);
       }
     }
     preview.onclick = ()=>run(async()=>{
       results.replaceChildren();
+      if (mode.value==='parents' && !picker.hidden && !picker.value) throw Error('Выберите поле связи.');
       status.textContent='Проверяем связи…';
       state = await read();
       snapshot = rows();
       config = {components:mode.value==='components',jql:jql.value.trim(),field:field.value.trim(),openRoots:openRoots.checked,activeOnly:activeOnly.checked};
-      actions = JbpSwimlanes.plan(await JbpSwimlanes.load(config,search),snapshot,state.saved);
+      actions = JbpSwimlanes.plan(await JbpSwimlanes.load(config,search),snapshot,state.saved,config.components);
       render();
     });
     apply.onclick = ()=>run(async()=>{
