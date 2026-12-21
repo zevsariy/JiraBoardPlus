@@ -1,4 +1,5 @@
 importScripts('runtime-messages.js','work-calendar-core.js','holiday-calendar-worker.js');
+importScripts('swimlanes-core.js','swimlanes-worker.js');
 importScripts('composer-core.js', 'composer-store.js');
 importScripts('issue-assistant-core.js','issue-assistant-worker.js');
 importScripts('board-workspace-core.js', 'board-workspace-store.js');
@@ -137,6 +138,7 @@ async function arm() {
   }
   if(Object.keys(updates).length)await chrome.storage.local.set(updates);
   await syncContent();
+  await JbpLaneSchedule.restore(all);
   await chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
   if (!await chrome.alarms.get(ALARM)) await chrome.alarms.create(ALARM, { periodInMinutes: 1 });
   await scheduleNext(await read());
@@ -261,6 +263,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
           !isJiraPage(sender.url,base) || sender.url.split(/[?#]/)[0]!==base+'/secure/RapidView.jspa' ||
           !/^\d+$/.test(message.board) || new URL(sender.url).searchParams.get('rapidView')!==message.board)
         throw Error('Недопустимая страница настройки доски.');
+      if(message.op)return JbpLaneSchedule.message(message,sender,base);
       const key='jbpSwimlanes:'+base+':'+message.board;
       if(message.profile){
         await chrome.storage.local.set({[key]:message.profile});
@@ -407,7 +410,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   (message.type==='get'?command(message):serial(() => command(message))).then(data => reply({ ok: true, data }), error => reply({ ok: false, error: error.message }));
   return true;
 });
-chrome.alarms.onAlarm.addListener(alarm => { if ([ALARM, DUE_ALARM, 'jbp-now'].includes(alarm.name)) serial(tick).catch(console.error); });
+chrome.alarms.onAlarm.addListener(alarm => { JbpLaneSchedule.tick(alarm.name).catch(console.error); if ([ALARM, DUE_ALARM, 'jbp-now'].includes(alarm.name)) serial(tick).catch(console.error); });
 chrome.runtime.onInstalled.addListener(details => { serial(arm).catch(console.error); if(details?.reason==='install')chrome.tabs.create({url:chrome.runtime.getURL('onboarding.html')}).catch(console.error); });
 chrome.runtime.onStartup.addListener(() => { serial(async () => { await arm(); await tick(); }).catch(console.error); });
 chrome.tabs.onRemoved?.addListener(id=>{chrome.storage.session.remove('jbpNavigationPosition:'+id).catch(()=>{});});

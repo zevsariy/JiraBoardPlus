@@ -87,6 +87,40 @@ const JbpSwimlanes = (() => {
     }
     return actions;
   }
-  return {load,plan};
+  function client(base,beforeRequest=()=>{}) {
+    async function request(path,body) {
+      await beforeRequest();
+      const response = await fetch(base+'/rest/api/2/'+path,{
+        credentials:'include', redirect:'error', signal:AbortSignal.timeout(20000),
+        ...(body && {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+      });
+      const data = await response.json();
+      if (!response.ok || data.warningMessages?.length)
+        throw Error(data.errorMessages?.join(' ') || data.warningMessages?.join(' ') || 'Ошибка Jira '+response.status);
+      return data;
+    }
+    async function search(jql,fields) {
+      const issues = [];
+      let total;
+      do {
+        const page = await request('search',{jql,fields,startAt:issues.length,maxResults:500});
+        total ??= page.total;
+        if (!Number.isInteger(total) || total>5000 || page.startAt!==issues.length ||
+            total!==page.total || !Array.isArray(page.issues) || (!page.issues.length && total))
+          throw Error('Неполная выборка. Уточните JQL и повторите.');
+        issues.push(...page.issues);
+      } while (issues.length<total);
+      if (issues.length!==total || new Set(issues.map(i=>i.id)).size!==total) throw Error('Результаты изменились');
+      return issues;
+    }
+    let fieldList;
+    search.fields = ()=>fieldList ??= request('field').catch(error=>{fieldList=null;throw error;});
+
+    return search;
+  }
+  function automatic(actions) {
+    return actions.filter(a=>a.kind==='Добавить' || a.kind==='Обновить');
+  }
+  return {load,plan,client,automatic};
 })();
 if (typeof module !== 'undefined') module.exports = JbpSwimlanes;

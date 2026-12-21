@@ -26,32 +26,7 @@
   }
   watch();
 
-  async function request(path,body) {
-    const response = await fetch(base+'/rest/api/2/'+path,{
-      redirect:'error', signal:AbortSignal.timeout(20000),
-      ...(body && {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-    });
-    const data = await response.json();
-    if (!response.ok || data.warningMessages?.length)
-      throw Error(data.errorMessages?.join(' ') || data.warningMessages?.join(' ') || 'Ошибка Jira '+response.status);
-    return data;
-  }
-  async function search(jql,fields) {
-    const issues = [];
-    let total;
-    do {
-      const page = await request('search',{jql,fields,startAt:issues.length,maxResults:500});
-      total ??= page.total;
-      if (!Number.isInteger(total) || total>5000 || page.startAt!==issues.length ||
-          total!==page.total || !Array.isArray(page.issues) || (!page.issues.length && total))
-        throw Error('Неполная выборка. Уточните JQL и повторите.');
-      issues.push(...page.issues);
-    } while (issues.length<total);
-    if (issues.length!==total || new Set(issues.map(i=>i.id)).size!==total) throw Error('Результаты изменились');
-    return issues;
-  }
-  let fieldList;
-  search.fields = ()=>fieldList ??= request('field').catch(error=>{fieldList=null;throw error;});
+  const search = JbpSwimlanes.client(base);
 
   function mount(table) {
     const panel = document.createElement('details');
@@ -138,6 +113,41 @@
     const status = panel.querySelector('[role=status]');
     const results = panel.querySelector('.results');
     let state, snapshot, actions, config;
+    const schedule=document.createElement('div');
+    schedule.innerHTML=`<div class="lane-line">
+      <label for="jbp-lane-time">Автообновление</label>
+      <select id="jbp-lane-time" class="select" style="height:32px;border-radius:3px;padding:4px 8px;color:inherit;background:var(--ds-background-input,white);border:1px solid var(--ds-border-input,#8590a2)" disabled>
+        <option value="0">Выключено</option><option value="30">Каждые 30 минут</option>
+        <option value="60">Каждый час</option><option value="180">Каждые 3 часа</option>
+        <option value="360">Каждые 6 часов</option><option value="720">Каждые 12 часов</option>
+        <option value="1440">Раз в сутки</option>
+      </select>
+      <button type="button" class="aui-button" disabled>Сохранить расписание</button>
+      <span role="status"></span>
+    </div>
+    <div class="lane-hint">По сохранённым правилам этой доски, пока работает Chrome. Закройте настройки доски после сохранения. JBP добавляет и обновляет строки в фоновой вкладке, удаление только вручную.</div>`;
+    panel.querySelector('.lane-form').append(schedule);
+    const interval=schedule.querySelector('select'),commit=schedule.querySelector('button'),notice=schedule.querySelector('[role=status]');
+    async function command(op,params={}){
+      const response=await chrome.runtime.sendMessage({type:'swimlaneProfile',board,op,...params});
+      if(!response?.ok)throw Error(response?.error || 'Нет связи с расширением');
+      return response.data;
+    }
+    function settings(){
+      return {components:mode.value==='components',jql:jql.value.trim(),field:field.value.trim(),openRoots:openRoots.checked,activeOnly:activeOnly.checked};
+    }
+    function displayTimer(timer){
+      interval.value=String(timer?.minutes || 0);
+      notice.textContent=timer ? timer.last ? new Date(timer.last).toLocaleString()+' · '+timer.message :
+        'Включено · интервал '+timer.minutes+' мин.' : 'Автообновление выключено';
+    }
+    commit.onclick=async()=>{
+      interval.disabled=commit.disabled=true;
+      try {
+        displayTimer(await command('set',{minutes:Number(interval.value),config:settings()}));
+      } catch(error){notice.textContent=error.message;}
+      finally {interval.disabled=commit.disabled=false;}
+    };
     async function profile(value){
       const response=await chrome.runtime.sendMessage({type:'swimlaneProfile',board,profile:value});
       if(!response?.ok) throw Error(response?.error || 'Нет связи с расширением');
@@ -159,6 +169,10 @@
       openRoots.checked = !!state.config?.openRoots;
       activeOnly.checked = !!state.config?.activeOnly;
       controls.forEach(e=>e.disabled=false);
+      interval.disabled=commit.disabled=true;
+      try {displayTimer(await command('status'));}
+      catch(error){notice.textContent=error.message;}
+      finally {interval.disabled=commit.disabled=false;}
     });
     function rows() {
       if (!table.isConnected || !table.getClientRects().length ||
@@ -197,6 +211,7 @@
         'Проверьте выбор. Ручные названия сохраняются. Удаление подтверждается отдельно в Jira.';
     }
     panel.addEventListener('input',event=>{
+      if (schedule.contains(event.target))return;
       if (!results.contains(event.target)) {
         actions = [];
         results.replaceChildren();
@@ -221,19 +236,29 @@
       status.textContent='Проверяем связи…';
       state = await read();
       snapshot = rows();
-      config = {components:mode.value==='components',jql:jql.value.trim(),field:field.value.trim(),openRoots:openRoots.checked,activeOnly:activeOnly.checked};
+      config = settings();
       actions = JbpSwimlanes.plan(await JbpSwimlanes.load(config,search),snapshot,state.saved,config.components);
       render();
     });
-    apply.onclick = ()=>run(async()=>{
+    apply.onclick = ()=>run(()=>applyRows(actions.filter(a=>a.box?.checked),false));
+    async function applyRows(selected,automatic){
       if (JSON.stringify(await read())!==JSON.stringify(state)) throw Error('Настройки изменились в другой вкладке.');
-      const selected = actions.filter(a=>a.box?.checked);
+
       for (const action of selected) {
         if (JSON.stringify(rows())!==JSON.stringify(snapshot)) throw Error('Доска изменилась.');
         status.textContent=action.kind+' · '+action.name;
+        if(automatic){
+          await command('check');
+          if (action!==selected[0] && JSON.stringify(await read())!==JSON.stringify(state))throw Error('Профиль изменён.');
+        }
         state.config=config;
         if (action===selected[0]) state.backup={rows:snapshot,saved:{...state.saved}};
         await save();
+        if(automatic){
+          await command('check');
+          if (JSON.stringify(rows())!==JSON.stringify(snapshot))
+            throw Error('Доска изменилась.');
+        }
         const target = [...table.querySelectorAll(selector)].find(e=>e.dataset.id===action.row?.id);
         const removing = action.kind==='Удалить';
         if (removing) target.querySelector('.aui-restfultable-delete').click();
@@ -264,11 +289,31 @@
         });
         state.saved[action.id]=removing ? {name:action.name} : updated;
         await save();
+        if(automatic)state=await read();
         snapshot=rows();
       }
       actions=[];
       results.replaceChildren();
       status.textContent='Изменено строк: '+selected.length+'. Обновите доску для просмотра.';
-    });
+    }
+    async function scheduled(){
+      let result='Не удалось обновить строки. Проверьте доску вручную.';
+      try {
+        const job=await command('job');
+        state=await read();
+        config=job.config;
+        await command('check');
+        snapshot=rows();
+        actions=JbpSwimlanes.plan(job.groups,snapshot,state.saved,config.components);
+        const selected=JbpSwimlanes.automatic(actions);
+        const review=actions.some(a=>['Конфликт','Удалить'].includes(a.kind));
+        if(selected.length>20)throw Error('Слишком много изменений');
+        if(selected.length)await applyRows(selected,true);
+        result='Изменено строк: '+selected.length+(review?'. Есть строки для ручной проверки.':'.');
+      } catch(error){
+        if(error instanceof Error && !error.name.includes('TypeError'))result=error.message;
+      } finally {await command('finish',{result});}
+    }
+    if(location.hash==='#jbp-sync')scheduled().catch(()=>{});
   }
 })();
