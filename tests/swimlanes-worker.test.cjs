@@ -70,7 +70,8 @@ test('only the inactive job tab may write, disabling cancels it, never closes us
   await api.tick(key);
   assert.equal(tabs.get(8).active,false);
   assert.equal((await send('job')).groups[0].query,'"Epic Link" in (QA-1, QA-2)');
-  await assert.rejects(send('job',{},9));
+  assert.equal(await send('job',{},9),null);
+  await assert.rejects(send('check',{},9));
   tabs.get(8).active=true;
   await assert.rejects(send('check'));
   tabs.get(8).active=false;

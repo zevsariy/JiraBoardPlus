@@ -80,7 +80,7 @@ const JbpLaneSchedule = (() => {
         return report(estimated.some(a=>['Удалить','Конфликт'].includes(a.kind))?'Нужна ручная проверка строк.':'Состав групп не изменился.');
       if(changes.length>20)return report('Больше 20 изменений. Примените вручную.');
       if((await get(key))?.revision!==timer.revision || !same(profile,await get(profileKey(base,board))))return;
-      const url=base+'/secure/RapidView.jspa?rapidView='+board+'&tab=swimlanes#jbp-sync';
+      const url=base+'/secure/RapidView.jspa?rapidView='+board+'&tab=swimlanes';
       const tab=await chrome.tabs.create({active:false,url:'about:blank'});
       const k=cleanup+tab.id;
       await chrome.storage.session.set({[k]:{key,url,revision:timer.revision,groups,expires:Date.now()+120000}});
@@ -101,7 +101,10 @@ const JbpLaneSchedule = (() => {
     }
     const id=sender.tab.id;
     const job=await get(cleanup+id,chrome.storage.session);
-    if(!job || job.key!==key)throw Error('Нет активного задания');
+    if(!job || job.key!==key){
+      if(msg.op==='job')return null;
+      throw Error('Нет активного задания');
+    }
     if(msg.op==='finish')return finish(id,msg.result);
     if(!timer || timer.revision!==job.revision || Date.now()>=job.expires ||
        !same(timer.config,(await get(profileKey(base,msg.board)))?.config))

@@ -1,6 +1,6 @@
 {
   "name": "jira-board-plus",
-  "version": "0.54.28",
+  "version": "0.54.29",
   "private": true,
   "scripts": {
     "test": "node --test tests/*.test.cjs",

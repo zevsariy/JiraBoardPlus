@@ -55,6 +55,10 @@ const assert=require('node:assert/strict');
     await page.getByText(/Включено · интервал/).waitFor();
     assert.equal(await worker.evaluate(()=>self.searches),0);
     await page.close();
+    const opened=[];
+    context.on('page',task=>task.on('framenavigated',frame=>{
+      if(frame===task.mainFrame() && frame.url().startsWith(base))opened.push(frame.url());
+    }));
     const completed=context.waitForEvent('page',{timeout:6000}).then(task=>
       task.isClosed()?undefined:task.waitForEvent('close',{timeout:8000}));
     const alarm=await worker.evaluate(async timer=>{
@@ -64,6 +68,8 @@ const assert=require('node:assert/strict');
     },timer);
     assert.equal(alarm.periodInMinutes,60);
     await completed;
+    // Jira 11 sends unknown fragments to ManageRapidViews instead of the board.
+    assert.deepEqual(opened,[base+'/secure/RapidView.jspa?rapidView=4&tab=swimlanes']);
     const result=await worker.evaluate(async({key,timer})=>{
       const data=await chrome.storage.local.get([key,'result:'+timer]);
       return [data[key].saved['component-4'],data['result:'+timer],self.searches];

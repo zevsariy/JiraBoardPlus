@@ -296,10 +296,9 @@
       results.replaceChildren();
       status.textContent='Изменено строк: '+selected.length+'. Обновите доску для просмотра.';
     }
-    async function scheduled(){
+    async function scheduled(job){
       let result='Не удалось обновить строки. Проверьте доску вручную.';
       try {
-        const job=await command('job');
         state=await read();
         config=job.config;
         await command('check');
@@ -314,6 +313,7 @@
         if(error instanceof Error && !error.name.includes('TypeError'))result=error.message;
       } finally {await command('finish',{result});}
     }
-    if(location.hash==='#jbp-sync')scheduled().catch(()=>{});
+    // Jira interprets URL fragments as navigation. Only the worker-created tab has a job.
+    command('job').then(job=>job?.groups && scheduled(job)).catch(()=>{});
   }
 })();
