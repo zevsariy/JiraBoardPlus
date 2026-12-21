@@ -36,6 +36,10 @@ async function syncContent(){
   await syncIssueUI(base,permitted);
   await syncComposer(base,permitted);
   await syncNativeDashboard(base,permitted);
+  const id='jbp-swimlanes',matchesLanes=[base+'/secure/RapidView.jspa*'];
+  const [old]=await chrome.scripting.getRegisteredContentScripts({ids:[id]});
+  if(old && (!permitted || old.matches[0]!==matchesLanes[0]))await chrome.scripting.unregisterContentScripts({ids:[id]});
+  if(permitted && old?.matches[0]!==matchesLanes[0])await chrome.scripting.registerContentScripts([{id,matches:matchesLanes,js:['src/swimlanes-core.js','src/swimlanes.js'],runAt:'document_idle'}]);
   const matches=permitted?[base+'/secure/RapidBoard.jspa*']:[];
   if(registered.length && JSON.stringify(registered[0].matches)===JSON.stringify(matches) && JSON.stringify(registered[0].js)===JSON.stringify(CONTENT_FILES))return;
   if(registered.length)await chrome.scripting.unregisterContentScripts({ids:['jbp-jira']});
@@ -250,6 +254,22 @@ async function command(message) {
 }
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if(sender.url?.startsWith(chrome.runtime.getURL('')))sender={...sender,url:sender.url.split(/[?#]/)[0]};
+  if(message?.type==='swimlaneProfile'){
+    (async()=>{
+      const base=JbpConnection.from(await read()).baseUrl;
+      if(sender.id!==chrome.runtime.id || !sender.tab?.id || sender.frameId!==0 ||
+          !isJiraPage(sender.url,base) || sender.url.split(/[?#]/)[0]!==base+'/secure/RapidView.jspa' ||
+          !/^\d+$/.test(message.board) || new URL(sender.url).searchParams.get('rapidView')!==message.board)
+        throw Error('Недопустимая страница настройки доски.');
+      const key='jbpSwimlanes:'+base+':'+message.board;
+      if(message.profile){
+        await chrome.storage.local.set({[key]:message.profile});
+        return null;
+      }
+      return (await chrome.storage.local.get(key))[key];
+    })().then(data=>reply({ok:true,data}),error=>reply({ok:false,error:error.message}));
+    return true;
+  }
   if(message?.type==='settingsRestore'){restoreMessage(message,sender).then(data=>reply({ok:true,data}),error=>reply({ok:false,error:error.message}));return true;}
   if(message?.type==='diagnostics'){diagnosticMessage(message,sender).then(data=>reply({ok:true,data}),error=>reply({ok:false,error:error.message}));return true;}
   if(message.type==='networkBudget'){networkMessage(message,sender).then(data=>reply({ok:true,data}),e=>reply({ok:false,error:e.message}));return true;}

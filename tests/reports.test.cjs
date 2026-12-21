@@ -132,7 +132,8 @@ test('configured Jira alone controls dynamic scripts; fresh install has no serve
  assert.equal(await h.run("registered.find(r=>r.id==='jbp-composer-fields-bridge').world"),'MAIN');assert.equal(await h.run("registered.find(r=>r.id==='jbp-composer-fields-bridge').runAt"),'document_start');
  assert.equal(await h.run("isJiraPage('https://jira-one.example/jira/secure/RapidBoard.jspa','https://jira-one.example/jira')"),true);
  for(const url of ['https://jira-one.example/other/','https://jira-one.example.evil/jira/','https://jira-one.example/jira-other/'])assert.equal(await h.run(`isJiraPage(${JSON.stringify(url)},'https://jira-one.example/jira')`),false);
- const removedBeforeOrigin=await h.run('unregistered');await h.run("write({...empty(),baseUrl:'https://jira-two.example'})");await h.run('syncContent()');assert.equal(await h.run('registered.find(r=>r.id==="jbp-jira").matches[0]'),'https://jira-two.example/secure/RapidBoard.jspa*');assert.equal((await h.run('unregistered'))-removedBeforeOrigin,9);
+ const removedBeforeOrigin=await h.run('unregistered');await h.run("write({...empty(),baseUrl:'https://jira-two.example'})");await h.run('syncContent()');assert.equal(await h.run('registered.find(r=>r.id==="jbp-jira").matches[0]'),'https://jira-two.example/secure/RapidBoard.jspa*');assert.equal((await h.run('unregistered'))-removedBeforeOrigin,10);
+ assert.equal(await h.run('registered.find(r=>r.id==="jbp-swimlanes").matches[0]'),'https://jira-two.example/secure/RapidView.jspa*');
  await h.run('chrome.permissions.contains=async()=>false');await h.run('syncContent()');assert.equal(await h.run('registered.length'),0);
 });
 
