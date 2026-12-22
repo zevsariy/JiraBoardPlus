@@ -50,7 +50,10 @@ const assert=require('node:assert/strict');
     await page.goto(base+'/secure/RapidView.jspa?rapidView=4&tab=swimlanes');
     await page.getByText('Расписание',{exact:true}).click();
     await page.getByText('Автообновление выключено',{exact:true}).waitFor();
+    const save=page.getByText('Сохранить расписание');
+    assert.equal(await save.isDisabled(),true);
     await page.locator('#jbp-lane-time').selectOption('60');
+    assert.equal(await save.isEnabled(),true);
     await page.getByText('Сохранить расписание').click();
     await page.getByText(/Расписание сохранено/).waitFor();
     assert.equal(await worker.evaluate(()=>self.searches),0);
@@ -60,6 +63,7 @@ const assert=require('node:assert/strict');
     await page.keyboard.press('Escape');
     await page.getByText('Расписание',{exact:true}).click();
     assert.equal(await page.locator('#jbp-lane-time').inputValue(),'60');
+    assert.equal(await save.isDisabled(),true);
     await page.close();
     const opened=[];
     context.on('page',task=>task.on('framenavigated',frame=>{

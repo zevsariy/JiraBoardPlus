@@ -31,7 +31,7 @@
   function mount(table) {
     const bar=JbpJiraUI.bar('jbp-lanes');
     bar.innerHTML=`<span class="jbp-tag">JBP</span><strong>Свимлейны</strong>
-      <span class="jbp-subtle jbp-grow" role="status"></span>
+      <span class="jbp-subtle" role="status"></span>
       <button type="button" class="jbp-link" disabled>Правила</button>
       <button type="button" class="jbp-link" disabled>Расписание</button>
       <button type="button" class="jbp-primary" disabled>Проверить изменения</button>`;
@@ -154,8 +154,13 @@
     function settings(){
       return {components:mode.value==='components',jql:jql.value.trim(),field:field.value.trim(),openRoots:openRoots.checked,activeOnly:activeOnly.checked};
     }
+    function updateScheduleButton(){
+      commit.disabled=busy || Number(interval.value)===(Number(timer?.minutes)||0);
+    }
+    interval.onchange=updateScheduleButton;
     function displayTimer(timer){
       interval.value=String(timer?.minutes || 0);
+      updateScheduleButton();
       notice.textContent=timer ? timer.last ? new Date(timer.last).toLocaleString()+' · '+timer.message :
         'Включено · интервал '+timer.minutes+' мин.' : 'Автообновление выключено';
     }
@@ -185,6 +190,7 @@
       busy=value;
       for(const button of bar.querySelectorAll('button'))button.disabled=value;
       for(const control of panel.querySelectorAll('button,input,select'))control.disabled=value;
+      updateScheduleButton();
       panel.setAttribute('aria-busy',String(value));
     }
     async function init(){
@@ -269,6 +275,7 @@
         if(action.query || action.row?.query){
           const details=document.createElement('details'),caption=document.createElement('summary');
           caption.textContent='Показать JQL';
+          details.ontoggle=()=>{caption.textContent=details.open?'Скрыть JQL':'Показать JQL';};
           details.append(caption);
           const lines=action.kind==='Обновить'?['Было · '+action.row.query,'Станет · '+action.query]:[action.kind==='Удалить'?action.row.query:action.query || action.row.query];
           for(const text of lines){
@@ -318,6 +325,7 @@
     }
     preview.onclick=()=>run(async()=>{
       results.replaceChildren();
+      back.textContent=origin===checkBtn?'К правилам':'Назад';
       page('review','Проверка изменений');
       if(mode.value==='parents' && !(picker.hidden ? field.value.trim() : picker.value))throw Error('Выберите поле связи или введите ID вручную.');
       status.textContent='Проверяем связи…';
