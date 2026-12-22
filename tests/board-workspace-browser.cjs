@@ -33,6 +33,13 @@ require('../src/board-workspace-core.js');const C=JbpBoardWorkspaceCore;
 
 
  await p.getByText('Фильтры и сохранение представления',{exact:true}).click();
+ await p.locator('.filters').evaluate(n=>n.style.width='716px');
+ assert.deepEqual(await p.locator('.filters select').evaluateAll(nodes=>{
+   const counts={};
+   for(const n of nodes)counts[n.offsetTop]=(counts[n.offsetTop]||0)+1;
+   return Object.values(counts);
+ }),[3,3],'Six filters should form two balanced rows at panel width');
+ await p.locator('.filters').evaluate(n=>n.style.removeProperty('width'));
  await p.locator('[data-filter=team]').selectOption('Alpha');await p.getByRole('button',{name:'Применить фильтры',exact:true}).click();
  assert.equal(await p.locator('[data-jbp-view-hidden]').count(),1);assert.equal(await p.locator('[data-issue-key="D-2"]').isVisible(),false);
  assert.ok(await p.getByRole('button',{name:'Обновить выбранное',exact:true}).isDisabled());
