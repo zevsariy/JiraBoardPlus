@@ -16,6 +16,14 @@ const {chromium}=require('playwright'),path=require('node:path'),assert=require(
  await hub.click();for(const name of labels)await page.getByRole('button',{name,exact:true}).waitFor();
  const assertNoHorizontalScroll=async()=>{const size=await page.getByRole('region',{name:'JBP',exact:true}).evaluate(n=>({client:n.clientWidth,scroll:n.scrollWidth}));assert.ok(size.scroll<=size.client+1,`JBP menu must wrap inherited nowrap text: ${JSON.stringify(size)}`);};await assertNoHorizontalScroll();
  const toolSearch=page.getByRole('searchbox',{name:'Найти инструмент JBP'});await page.waitForFunction(()=>{const root=document.querySelector('[data-jbp-panel-hub]').shadowRoot;return root.activeElement===root.querySelector('[data-jbp-hub-search]');});assert.equal(await toolSearch.evaluate(el=>el.getRootNode().activeElement===el),true,'Opening JBP focuses local tool search');
+ const firstTool=page.getByRole('button',{name:'Метрики',exact:true});
+ await firstTool.press('ArrowDown');
+ assert.equal(await page.getByRole('button',{name:'Роадмэп',exact:true}).evaluate(n=>n.matches(':focus')),true);
+ await page.keyboard.press('ArrowUp');
+ assert.equal(await firstTool.evaluate(n=>n.matches(':focus')),true);
+ await toolSearch.press('ArrowDown');
+ await page.keyboard.press('ArrowUp');
+ assert.equal(await toolSearch.evaluate(n=>n.matches(':focus')),true);
  await toolSearch.fill('ШАБЛОНЫ');assert.equal(await page.getByRole('button',{name:'Локальные черновики и шаблоны',exact:true}).isVisible(),true);assert.equal(await page.getByRole('button',{name:'Быстрый переход',exact:true}).isVisible(),false);
  await toolSearch.fill('несуществующий-инструмент');await page.getByText('Ничего не найдено. Попробуйте «доска», «метрики» или «шаблоны».',{exact:true}).waitFor();await toolSearch.press('Escape');assert.equal(await toolSearch.inputValue(),'');assert.equal(await toolSearch.isVisible(),true,'First Escape clears the search without closing JBP');for(const name of labels)assert.equal(await page.getByRole('button',{name,exact:true}).isVisible(),true);
  await toolSearch.fill('Local search fixture');await page.getByRole('button',{name:'D-42 · Local search fixture',exact:true}).waitFor();await toolSearch.press('ArrowDown');assert.equal(await page.getByRole('button',{name:'D-42 · Local search fixture',exact:true}).evaluate(n=>n.getRootNode().activeElement===n),true);await toolSearch.fill('');

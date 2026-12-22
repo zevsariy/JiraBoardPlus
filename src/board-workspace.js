@@ -12,7 +12,7 @@
   style.textContent = '[data-jbp-view-hidden]{display:none!important}[data-jbp-workspace]{display:block;clear:both;margin:6px 10px}[data-jbp-context]{display:block;position:relative;z-index:3;padding:3px 7px;pointer-events:auto}';
   document.head.append(style);
   const el = (tag, text) => { const node = document.createElement(tag); if (text != null) node.textContent = text; return node; };
-  const css = ':host{font:13px/1.5 "Segoe UI",sans-serif;color:var(--ui-text,#172b4d)}*{box-sizing:border-box}[hidden]{display:none!important}.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px;border:1px solid var(--ui-line,#dfe1e6);background:var(--ui-surface,#fff)}button,input,select{font:inherit}button{cursor:pointer;padding:5px 9px}input,select{max-width:100%;min-width:0}label{display:flex;flex-direction:column;gap:4px}details{flex-basis:100%}summary{cursor:pointer}.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.hint{font-size:12px;color:var(--ui-muted,#5e6c84);margin:4px 0;overflow-wrap:anywhere}.count{flex:1 1 220px}dialog{width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--ui-line,#dfe1e6);padding:20px;background:var(--ui-surface,#fff);color:var(--ui-text,#172b4d)}dialog::backdrop{background:#091e4288}h2{margin-top:0;font-size:20px}dt{font-weight:600}dd{margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}.field{display:flex;align-items:center;gap:8px;margin:8px 0}.field label{flex:1;display:flex;flex-direction:row;align-items:center}a{color:var(--ui-primary,#0052cc)}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #4c9aff;outline-offset:2px}button:disabled{opacity:.6}@media(max-width:500px){.filters{grid-template-columns:1fr}.bar>label{width:100%}}';
+  const css = ':host{font:13px/1.5 "Segoe UI",sans-serif;color:var(--ui-text,#172b4d)}*{box-sizing:border-box}[hidden]{display:none!important}.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px;border:1px solid var(--ui-line,#dfe1e6);background:var(--ui-surface,#fff)}button,input,select{font:inherit}button{cursor:pointer;padding:5px 9px}input,select{max-width:100%;min-width:0}label{display:flex;flex-direction:column;gap:4px}details{flex-basis:100%;min-width:0}.bar label{min-width:0;max-width:100%}.new-view{border-top:1px solid var(--ui-line,#dfe1e6);padding-top:12px;align-items:end}.new-view label{flex:1 1 190px}.bar button:disabled{cursor:default}.bar summary{padding:4px 0;font-weight:600}.bar .actions:empty{display:none}summary{cursor:pointer}.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(136px,100%),1fr));gap:8px;margin:8px 0}.bar .filters label:first-child{grid-column:1/-1}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.hint{font-size:12px;color:var(--ui-muted,#5e6c84);margin:4px 0;overflow-wrap:anywhere}.count{flex:1 1 220px}dialog{width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--ui-line,#dfe1e6);padding:20px;background:var(--ui-surface,#fff);color:var(--ui-text,#172b4d)}dialog::backdrop{background:#091e4288}h2{margin-top:0;font-size:20px}dt{font-weight:600}dd{margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}.field{display:flex;align-items:center;gap:8px;margin:8px 0}.field label{flex:1;display:flex;flex-direction:row;align-items:center}a{color:var(--ui-primary,#0052cc)}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #4c9aff;outline-offset:2px}button:disabled{opacity:.6}@media(max-width:500px){.bar>label{width:100%}}';
   function shadow(node) { const r = node.attachShadow({mode:'open'}), s = el('style',css); r.append(s); for(const type of ['keydown','keyup','keypress'])r.addEventListener(type,e=>e.stopPropagation()); globalThis.JbpUI?.mount(r,true); return r; }
   function button(text, action) { const b = el('button',text); b.type = 'button'; b.addEventListener('click',action); return b; }
   function label(text, input) { const l = el('label',text); if(input.type==='checkbox'){l.prepend(input);l.style.cssText='display:flex;flex-direction:row;align-items:center;gap:8px';}else l.append(input); return l; }
@@ -175,7 +175,7 @@
     }
   }
   function inputs(value=filter){if(root)for(const [key,v] of Object.entries(C.filters(value))){const n=root.querySelector('[data-filter="'+key+'"]');if(n.tagName==='SELECT'&&v&&![...n.options].some(o=>o.value===v)){const option=el('option',v==='__empty'?'Не заполнено':v);option.value=v;n.append(option);}n.value=v;}}
-  function viewOptions(){if(!root)return;const select=root.querySelector('[data-views]');select.replaceChildren();const all=el('option','Все доступные карточки');all.value='';select.append(all);for(const v of state.views){const o=el('option',v.name);o.value=v.id;select.append(o);}select.value=state.active;root.querySelector('[data-delete]').disabled=!state.active;}
+  function viewOptions(){if(!root)return;const select=root.querySelector('[data-views]');select.replaceChildren();const all=el('option','Все доступные карточки');all.value='';select.append(all);for(const v of state.views){const o=el('option',v.name);o.value=v.id;select.append(o);}select.value=state.active;root.querySelector('[data-update]').disabled=root.querySelector('[data-delete]').disabled=!state.active;}
   function status(value){message=value;text(root?.querySelector('[data-message]'),value);}
   async function save(next){
     if(saving||loading)throw Error('Дождитесь завершения сохранения или загрузки.');
@@ -206,10 +206,10 @@
     const out=el('div');out.setAttribute('role','status');const check=()=>{out.replaceChildren();try{drawCards();const key=input.value.trim().toUpperCase();for(const reason of C.diagnose(key,records,filter,config))out.append(el('p',reason));const link=el('a','Открыть задачу в Jira');link.href=context+'/browse/'+encodeURIComponent(key);link.target='_blank';link.rel='noopener noreferrer';out.append(link);if(records.some(r=>r.key===key&&r.nativeVisible&&!C.matches(r,filter).visible))out.append(button('Сбросить личный фильтр',()=>{reset();check();}));}catch(e){out.append(el('p',e.message));}};
     input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();check();}});d.append(button('Объяснить',check),out);showDialog(d);input.focus();
   }
-  function reset(){state={...state,active:''};filter=C.filters();if(root)root.querySelector('[data-views]').value='';inputs();drawCards();status('Личный фильтр снят в этой вкладке. Сохранённые представления не удалены.');}
+  function reset(){state={...state,active:''};filter=C.filters();viewOptions();inputs();drawCards();status('Личный фильтр снят в этой вкладке. Сохранённые представления не удалены.');}
   function mount(){
     host=el('section');host.dataset.jbpWorkspace='';root=shadow(host);const bar=el('div');bar.className='bar';bar.append(el('strong','Личная доска'));
-    const views=el('select');views.dataset.views='';views.onchange=()=>{state={...state,active:views.value};root.querySelector('[data-delete]').disabled=!views.value;const v=state.views.find(v=>v.id===views.value);filter=C.filters(v?.filters);inputs();drawCards();status('Представление применено в этой вкладке.');};bar.append(label('Представление',views));
+    const views=el('select');views.dataset.views='';views.onchange=()=>{state={...state,active:views.value};root.querySelector('[data-update]').disabled=root.querySelector('[data-delete]').disabled=!views.value;const v=state.views.find(v=>v.id===views.value);filter=C.filters(v?.filters);inputs();drawCards();status('Представление применено в этой вкладке.');};bar.append(label('Представление',views));
     const resetButton=button('Сбросить фильтр',reset);resetButton.dataset.reset='';bar.append(resetButton);
     const diag=button('Почему задачи нет?',()=>diagnosis(diag)), setup=button('Контекст карточек',()=>configure(setup));bar.append(diag,setup);
     const compactToggle=button('Компактный список',action(async()=>{if(await save({...state,compact:{...state.compact,enabled:!state.compact.enabled}}))drawCards();}));compactToggle.dataset.compactToggle='';bar.append(compactToggle);
@@ -222,12 +222,50 @@
       else if(key==='text'){field.maxLength=200;field.placeholder='Часть ключа или названия';}else{const any=el('option','Любое');any.value='';field.append(any);}
       form.append(label(C.fields[key]||'Поиск',field));
     }
-    details.append(form,el('p','Фильтры по полям — точное совпадение, без учёта регистра. Неизвестные поля не скрывают карточку. Фильтруются только уже загруженные карточки; штатные счётчики Jira не меняются.'));
-    const apply=button('Применить фильтры',action(()=>{if(loading)throw Error('Дождитесь загрузки личных настроек.');filter=C.filters(Object.fromEntries([...root.querySelectorAll('[data-filter]')].map(n=>[n.dataset.filter,n.value])));drawCards();status('Фильтр применён локально. Сохраните новое или обновите выбранное представление.');}));details.append(apply);
-    const name=el('input');name.maxLength=80;details.append(label('Название нового представления',name));
-    details.append(button('Сохранить новое',action(async()=>{const next={...state,views:[...state.views,{id:crypto.randomUUID(),name:name.value,filters:filter}]};next.active=next.views.at(-1).id;if(await save(next)){name.value='';viewOptions();}})));
-    details.append(button('Обновить выбранное',action(async()=>{const id=views.value;if(!id)throw Error('Выберите сохранённое представление.');await save({...state,active:id,views:state.views.map(v=>v.id===id?{...v,filters:filter}:v)});} )));
-    const remove=button('Удалить выбранное',action(async()=>{const id=views.value;if(!id)throw Error('Выберите сохранённое представление.');if(await save({...state,active:state.active===id?'':state.active,views:state.views.filter(v=>v.id!==id)}))reset();}));remove.dataset.delete='';details.append(remove,button('Перечитать сохранённое',reload));
+    const hint=el('p','Только загруженные карточки. Если поле неизвестно, карточка останется на доске.');
+    hint.className='hint';
+    function readFilters(){
+      if(loading)throw Error('Дождитесь загрузки личных настроек.');
+      return C.filters(Object.fromEntries([...form.querySelectorAll('[data-filter]')].map(n=>[n.dataset.filter,n.value])));
+    }
+    const apply=button('Применить фильтры',action(()=>{
+      filter=readFilters();
+      drawCards();
+      status('Фильтр применён в этой вкладке.');
+    }));
+    apply.className='primary';
+    const name=el('input');
+    name.maxLength=80;
+    const create=button('Сохранить новое',action(async()=>{
+      const filters=readFilters(),id=crypto.randomUUID();
+      if(await save({...state,active:id,views:[...state.views,{id,name:name.value,filters}]})){
+        name.value='';
+        create.disabled=true;
+        filter=filters;
+        drawCards();
+      }
+    }));
+    create.disabled=true;
+    name.oninput=()=>{create.disabled=!name.value.trim();};
+    const update=button('Обновить выбранное',action(async()=>{
+      const id=views.value,filters=readFilters();
+      if(id && await save({...state,active:id,views:state.views.map(v=>v.id===id?{...v,filters}:v)})){
+        filter=filters;
+        drawCards();
+      }
+    }));
+    update.dataset.update='';
+    const remove=button('Удалить выбранное',action(async()=>{
+      const id=views.value;
+      if(id && await save({...state,active:'',views:state.views.filter(v=>v.id!==id)}))reset();
+    }));
+    remove.dataset.delete='';
+    const actions=el('div'),newView=el('div');
+    actions.className='actions';
+    actions.append(apply,update,button('Перечитать сохранённое',reload),remove);
+    newView.className='actions new-view';
+    newView.append(label('Название нового представления',name),create);
+    details.append(form,hint,actions,newView);
     bar.append(details);const applied=el('p');applied.className='hint';applied.dataset.applied='';const msg=el('p',message);msg.className='hint';msg.dataset.message='';msg.setAttribute('role','status');root.append(bar,applied,msg);globalThis.JbpCompactPanel?.mount(root,'Личная доска',{board:true});pool.before(host);viewOptions();inputs();
   }
   function refresh(){
