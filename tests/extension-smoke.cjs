@@ -26,7 +26,8 @@ const assert = require('node:assert/strict');
     const page = await context.newPage();
     await page.goto(worker.url().replace('src/background.js', 'report.html'));
     await page.locator('#empty').waitFor({ timeout: 10000 });
-    await page.waitForFunction(async()=>!!await chrome.alarms.get('jbp-scheduler'));
+    // Wait for installation to expose the scheduler in the same list asserted below.
+    await page.waitForFunction(async()=>(await chrome.alarms.getAll()).some(a=>a.name==='jbp-scheduler'));
     const alarms = await worker.evaluate(() => chrome.alarms.getAll());
     assert.ok(alarms.some(a => a.name === 'jbp-scheduler'));
     assert.equal(await page.locator('.report').count(), 0);

@@ -1,0 +1,4 @@
+interface:
+  display_name: "JBP · Jira UI"
+  short_description: "Проектирование и проверка интерфейсов Jira Board Plus"
+  default_prompt: "Примени $jbp-jira-ui для проверки и улучшения интерфейса Jira Board Plus."

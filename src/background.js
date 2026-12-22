@@ -39,8 +39,10 @@ async function syncContent(){
   await syncNativeDashboard(base,permitted);
   const id='jbp-swimlanes',matchesLanes=[base+'/secure/RapidView.jspa*'];
   const [old]=await chrome.scripting.getRegisteredContentScripts({ids:[id]});
-  if(old && (!permitted || old.matches[0]!==matchesLanes[0]))await chrome.scripting.unregisterContentScripts({ids:[id]});
-  if(permitted && old?.matches[0]!==matchesLanes[0])await chrome.scripting.registerContentScripts([{id,matches:matchesLanes,js:['src/swimlanes-core.js','src/swimlanes.js'],runAt:'document_idle'}]);
+  const scripts=['src/jira-ui.js','src/swimlanes-core.js','src/swimlanes.js'];
+  const needsUpdate=old?.matches[0]!==matchesLanes[0] || JSON.stringify(old?.js)!==JSON.stringify(scripts);
+  if(old && (!permitted || needsUpdate))await chrome.scripting.unregisterContentScripts({ids:[id]});
+  if(permitted && needsUpdate)await chrome.scripting.registerContentScripts([{id,matches:matchesLanes,js:scripts,runAt:'document_idle'}]);
   const matches=permitted?[base+'/secure/RapidBoard.jspa*']:[];
   if(registered.length && JSON.stringify(registered[0].matches)===JSON.stringify(matches) && JSON.stringify(registered[0].js)===JSON.stringify(CONTENT_FILES))return;
   if(registered.length)await chrome.scripting.unregisterContentScripts({ids:['jbp-jira']});
