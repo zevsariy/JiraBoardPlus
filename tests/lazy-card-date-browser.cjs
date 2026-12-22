@@ -31,6 +31,10 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
  assert.equal(await page.evaluate(()=>dateCalls),1,'Disabling popups does not eagerly format native titles');
  await age.hover();assert.ok((await age.getAttribute('title')).includes(expected));await age.focus();assert.ok((await age.getAttribute('title')).includes(expected));assert.equal(await page.locator('[data-jbp-tooltip]').count(),0);
  assert.equal(await page.evaluate(()=>dateCalls),2);assert.equal(requests,1);
+ // A stationary pointer can enter the new risk badge when it replaces age.
+ // Keep it outside the card while measuring rendering before the first focus.
+ await page.mouse.move(1100,600);
+ await age.evaluate(node=>node.blur());
  await page.evaluate(()=>{change({age:false});listeners.forEach(fn=>fn({type:'controlRulesChanged',rules:[{name:'Late',metric:'dueDays',op:'lt',value:0,color:'#ff0000'}]}));});
  const risk=page.locator('button.risk');await risk.waitFor();assert.equal(await page.evaluate(()=>dateCalls),2);
  await risk.focus();await page.locator('[data-jbp-tooltip]').waitFor();assert.ok((await page.locator('[data-jbp-tooltip] p').textContent()).includes(expected));
