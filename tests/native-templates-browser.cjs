@@ -24,7 +24,23 @@ const {chromium}=require('playwright'),path=require('node:path'),assert=require(
  await panel.getByRole('button',{name:'Применить к форме',exact:true}).click();await panel.getByText(/Обновите предпросмотр/).waitFor();assert.equal(await page.locator('[name=summary]').inputValue(),'Epic');
  await panel.getByText('Создать или редактировать шаблон',{exact:true}).click();await panel.getByLabel('Название шаблона',{exact:true}).fill('Renamed Epic');await panel.getByRole('button',{name:'Сохранить шаблон',exact:true}).click();await panel.getByText('Шаблон сохранён локально.',{exact:true}).waitFor();assert.equal(store.templates.find(t=>t.id==='epic').name,'Renamed Epic');assert.equal(store.templates.find(t=>t.id==='task').name,'Task template');
  await page.setViewportSize({width:375,height:800});assert.ok(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1));await page.screenshot({path:path.join(__dirname,'../test-output/native-templates.png')});await pick.press('Escape');await panel.waitFor({state:'detached'});
+ assert.ok(await page.getByRole('button',{name:'Управлять шаблонами',exact:true}).evaluate(e=>e.matches(':focus')));
+ const chooser=page.getByLabel('Шаблон задачи',{exact:true});
+ await page.locator('[name=issuetype]').evaluate(el=>el.add(new Option('Bug','4')));
+ await page.locator('[name=issuetype]').selectOption('4');
+ assert.ok(await chooser.isDisabled());assert.equal(await chooser.innerText(),'Нет шаблонов для этой формы');
+ await page.locator('[name=issuetype]').selectOption('3');
+ assert.ok(await chooser.isEnabled());
+ for(let i=0;i<2;i++){
+  await chooser.selectOption('epic');await panel.waitFor();await panel.getByRole('button',{name:'Закрыть'}).click();
+  assert.equal(await chooser.inputValue(),'');assert.ok(await chooser.evaluate(e=>e.matches(':focus')));
+ }
  await open();await panel.waitFor();await page.evaluate(()=>{const f=document.querySelector('form');const copy=f.cloneNode(true);copy.querySelectorAll('[data-jbp-composer-editor],[data-jbp-composer-dialog]').forEach(n=>n.remove());f.replaceWith(copy);});await page.locator('[data-jbp-composer-editor=summary]').waitFor();await open();await panel.waitFor();assert.equal(await page.getByRole('button',{name:'Управлять шаблонами',exact:true}).count(),1,'Jira form rerender permits reopening without duplicate buttons');
  await panel.getByRole('button',{name:'Закрыть',exact:true}).click();await page.evaluate(()=>{const dialog=document.createElement('dialog');dialog.id='create-issue-dialog';document.body.append(dialog);dialog.append(document.querySelector('form'));dialog.showModal();});await open();await panel.waitFor();assert.equal(await panel.evaluate(n=>!!n.getRootNode().host.closest('#create-issue-dialog')),true,'Template panel stays inside the native Jira dialog and is not inert');
+ await panel.getByRole('button',{name:'Закрыть'}).click();
+ store.templates=[];
+ await page.locator('form').evaluate(el=>el.replaceWith(el.cloneNode(true)));
+ await chooser.getByText('Пока нет шаблонов').waitFor({state:'attached',timeout:3000});
+ assert.ok(await chooser.isDisabled());
  assert.equal(requests,1);assert.equal(await page.evaluate(()=>submissions),0);assert.deepEqual(errors,[]);assert.ok(calls.every(m=>['get','draftPut','templatePut'].includes(m.op)));console.log('Native Jira templates: inline form, project/type filtering, variables, preview, safe fill, stale context, local edit, Escape, rerender and zero submission/network.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

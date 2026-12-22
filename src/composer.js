@@ -44,11 +44,13 @@
   const status=node('span','',root);status.setAttribute('role','status');
   if(field(el)==='summary'&&el.closest('form')){toggle.textContent='⋯';toggle.title='Черновики и другие действия поля';
    const label=node('label','Шаблон задачи ',root),pick=node('select',undefined,label);pick.setAttribute('aria-label','Шаблон задачи');pick.style.maxWidth='100%';node('option','Выберите шаблон…',pick).value='';
-   let templates=[];const refresh=()=>{const chosen=pick.value;pick.replaceChildren();node('option','Выберите шаблон…',pick).value='';for(const t of templates.filter(t=>globalThis.JbpComposer?.matches(t,formContextFor(el))))node('option',t.name,pick).value=t.id;if([...pick.options].some(o=>o.value===chosen))pick.value=chosen;};
+   let templates=[];const refresh=()=>{const chosen=pick.value;pick.replaceChildren();node('option','Выберите шаблон…',pick).value='';for(const t of templates.filter(t=>globalThis.JbpComposer?.matches(t,formContextFor(el))))node('option',t.name,pick).value=t.id;pick.disabled=pick.options.length===1;
+    if(pick.disabled)pick.options[0].textContent=templates.length?'Нет шаблонов для этой формы':'Пока нет шаблонов';
+    if([...pick.options].some(o=>o.value===chosen))pick.value=chosen;};
    rpc({op:'get'}).then(data=>{templates=data.templates;refresh();}).catch(e=>{status.textContent=e.message;});
    const form=el.closest('form'),changed=e=>{if(e.target.matches?.('[name=pid],[name=issuetype],#project-field,#issuetype-field'))refresh();},updated=e=>{templates=e.detail;refresh();};for(const type of ['change','input'])form.addEventListener(type,changed);form.addEventListener('jbp-templates-updated',updated);host.cleanup=()=>{for(const type of ['change','input'])form.removeEventListener(type,changed);form.removeEventListener('jbp-templates-updated',updated);};
-   pick.onchange=()=>{if(pick.value){if(opened)closeLibrary();void library(el,{inline:true,selected:pick.value});}};
-   button(root,'Управлять шаблонами',()=>library(el,{inline:true}));
+   pick.onchange=()=>{const selected=pick.value;if(selected){if(opened)closeLibrary();void library(el,{inline:true,selected,trigger:pick});}};
+   button(root,'Управлять шаблонами',e=>library(el,{inline:true,trigger:e.currentTarget}));
   }
   globalThis.JbpUI?.mount(root,true);
   button(actions,'Черновики и шаблоны',()=>library(el));
@@ -56,7 +58,7 @@
   (el.closest('label')||el).insertAdjacentElement('afterend',host);controls.set(el,host);attached.set(el,host);editorResize.observe(el);el.addEventListener('beforeinput',()=>state(el));el.addEventListener('input',()=>{if(usable(el))save(el,status);});
  }
  let opened=false,closeLibrary,openedHost,openedTarget;
- async function library(target,{inline=false,selected=''}={}){
+ async function library(target,{inline=false,selected='',trigger}={}){
   if(opened)return;opened=true;const opener=document.activeElement?.shadowRoot?.activeElement||document.activeElement;
   const targetContext=target&&context(target),targetForm=target?.closest('form');let refreshForm;const formChanged=e=>{if(inline&&e.target.matches?.('[name=pid],[name=issuetype],#project-field,#issuetype-field'))refreshForm?.();};if(inline)for(const type of ['input','change'])targetForm?.addEventListener(type,formChanged);
   const host=node('div',undefined,document.body);host.dataset.jbpComposerDialog='';openedHost=host;openedTarget=target;const root=host.attachShadow({mode:'open'});
@@ -64,7 +66,11 @@
   node('style',':host{color-scheme:light dark}dialog{font:14px system-ui;width:680px;max-width:calc(100vw - 48px);max-height:85vh;border:1px solid #888;border-radius:10px;padding:20px}button,input,textarea,select{font:inherit;margin:5px 0;padding:7px;box-sizing:border-box}button{margin-right:8px}textarea,input,select{display:block;width:100%}textarea{min-height:100px}section{border-top:1px solid #888;margin-top:15px;padding-top:10px}p{line-height:1.5}',root);
   globalThis.JbpUI?.mount(root,true);
   const dialog=node(inline?'section':'dialog',undefined,root);dialog.setAttribute('aria-label',inline?'Шаблоны задач':'Локальные черновики и шаблоны');if(inline){dialog.dataset.inlineTemplates='';dialog.setAttribute('role','region');node('style',':host{display:block;max-width:100%;margin:8px 0}[data-inline-templates] .composer-header{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:8px}[data-inline-templates] h2{font-size:16px;margin:0}[data-inline-templates]{font:13px/1.5 system-ui;padding:12px;border:1px solid var(--ui-line,#dfe1e6);border-radius:6px;background:var(--ui-surface,#fff);color:var(--ui-text,#172b4d);overflow-wrap:anywhere}input,textarea,select{max-width:100%;min-width:0}details>summary{cursor:pointer;font-weight:600;margin:8px 0}section[hidden],nav[hidden]{display:none!important}',root);}
-  const close=()=>{for(const type of ['input','change'])targetForm?.removeEventListener(type,formChanged);opened=false;openedHost=openedTarget=null;for(const type of ['keydown','keypress','keyup'])removeEventListener(type,shield,true);if(!inline)dialog.close();host.remove();if(target?.isConnected)target.focus();else if(opener?.isConnected)opener.focus();else globalThis.JbpCompactPanel?.focus();};
+  const close=()=>{for(const type of ['input','change'])targetForm?.removeEventListener(type,formChanged);opened=false;openedHost=openedTarget=null;for(const type of ['keydown','keypress','keyup'])removeEventListener(type,shield,true);if(!inline)dialog.close();host.remove();
+   if(trigger?.isConnected&&!trigger.disabled){
+    if(trigger.tagName==='SELECT')trigger.value='';
+    trigger.focus();
+   }else if(target?.isConnected)target.focus();else if(opener?.isConnected)opener.focus();else globalThis.JbpCompactPanel?.focus();};
   closeLibrary=close;
   let tabKeyHandler;const shield=e=>{if(e.composedPath().includes(host)){e.stopImmediatePropagation();if(e.type==='keydown')tabKeyHandler?.(e);if(inline&&e.type==='keydown'&&e.key==='Enter'&&e.composedPath()[0]?.matches?.('input:not([type=checkbox]):not([type=date])'))e.preventDefault();if(e.type==='keydown'&&e.key==='Escape'&&!e.isComposing){e.preventDefault();close();}}};for(const type of ['keydown','keypress','keyup'])addEventListener(type,shield,true);
   dialog.addEventListener('cancel',e=>{e.preventDefault();close();});

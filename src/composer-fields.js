@@ -14,7 +14,7 @@ globalThis.JbpComposerFields=(()=>{
  function adapter(form,field){
   if(!allowed.test(field)||blocked.has(field))throw Error('Это поле нельзя заполнять шаблоном: '+field);
   const nodes=controls(form,field);if(!nodes.length)throw Error('Поле отсутствует в форме: '+field);
-  const n=nodes[0],labelNode=n.labels?.[0]?.cloneNode(true);labelNode?.querySelectorAll('input,select,textarea,button,[class*=select2],[data-jbp-composer-editor]').forEach(x=>x.remove());const label=(labelNode?.textContent||n.getAttribute('aria-label')||field).trim().replace(/\s*\*\s*$/,'').slice(0,200);
+  const n=nodes[0],labelNode=(n.labels?.[0]||n.closest('.field-group')?.querySelector('label'))?.cloneNode(true);labelNode?.querySelectorAll('input,select,textarea,button,[class*=select2],[data-jbp-composer-editor]').forEach(x=>x.remove());const label=(labelNode?.textContent||n.getAttribute('aria-label')||field).trim().replace(/\s*\*\s*$/,'').slice(0,200);
   const fail=reason=>{throw Error(label+': '+reason);};
   if(nodes.some(x=>x.disabled||x.readOnly))fail('поле недоступно для редактирования');
   const visual=field==='description'&&globalThis.JbpComposerRich?rich(n):null;
@@ -31,6 +31,10 @@ globalThis.JbpComposerFields=(()=>{
   const read=()=>enhanced?(widget(n)?.data||[]).map(x=>x.id):kind==='multi'||kind==='select'?[...n.selectedOptions].map(x=>x.value):kind==='checkbox'||kind==='radio'?nodes.filter(x=>x.checked).map(x=>x.value):[n.value];
   let choices=data?.data||[];const resolve=(values,known=[])=>{
    if(kind==='text')return values.length?[values[0]]:[''];
+   if(data?.aui&&field==='labels')return [...new Set(values.filter(Boolean).map(v=>{
+    if(!/^[^\s<>]{1,255}$/.test(v))fail('укажите каждую метку без пробелов на отдельной строке');
+    return v;
+   }))];
    if(enhanced){choices=[...choices,...known];return values.filter(v=>v!=='').map(v=>{const hits=choices.filter(x=>x.id===v||x.text===v),ids=[...new Set(hits.map(x=>x.id))];if(ids.length!==1)fail('сначала выберите значение в Jira и сохраните его в шаблон: '+v);return ids[0];});}
    const options=kind==='multi'||kind==='select'?[...n.options]:nodes;
    return values.map(v=>{const exact=options.filter(o=>o.value===v),byLabel=options.filter(o=>(o.textContent||o.labels?.[0]?.textContent||'').trim()===v),hits=exact.length?exact:byLabel;if(hits.length!==1||hits[0].disabled)fail('значение недоступно или неоднозначно: '+v+'. Выберите его в Jira и заново сохраните поле шаблона.');return hits[0].value;});

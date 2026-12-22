@@ -16,6 +16,7 @@ require('../src/composer-core.js');require('../src/issue-assistant-core.js');req
  await p.screenshot({path:path.join(__dirname,'../test-output/assistant-simple-start.png')});
  await p.getByRole('button',{name:'Анализировать описание',exact:true}).click();
  await p.getByText('Ответ сохранён локально. Проверьте текст перед публикацией.',{exact:true}).waitFor();assert.equal(calls.filter(x=>x.o?.method==='POST').length,0,'Default analysis must not publish');const editor=p.getByLabel('Текст комментария',{exact:true});
+ assert.ok(await editor.evaluate(e=>e.matches(':focus')),'Focus moves to the result');
  const original=await editor.inputValue();
  await editor.fill('Local edits');
  p.once('dialog',d=>d.dismiss());
@@ -45,6 +46,7 @@ require('../src/composer-core.js');require('../src/issue-assistant-core.js');req
  for(const failure of ['truncated','changed','cancel','storage']){
   await open(false);await p.getByText('Данные, настройки анализа и история',{exact:true}).click();await p.getByLabel('Сразу опубликовать результат комментарием',{exact:true}).check();await p.getByText('Данные, настройки анализа и история',{exact:true}).click();truncated=failure==='truncated';aiHook=failure==='changed'?()=>p.locator('#description-val').evaluate(el=>el.textContent='Changed during analysis'):failure==='cancel'?()=>new Promise(resolve=>{cancelRelease=resolve;}):undefined;failResultSave=failure==='storage';
   await p.getByRole('button',{name:'Анализировать и добавить комментарий',exact:true}).click();
+  if(failure==='cancel')assert.ok(await p.getByRole('button',{name:'Отменить анализ'}).evaluate(e=>e.matches(':focus')));
   if(failure==='cancel')await p.getByRole('button',{name:'Отменить анализ',exact:true}).click();
   await p.getByText({truncated:'Ответ обрезан моделью. Публикация остановлена: проверьте текст.',changed:'Контекст изменился или его актуальность неизвестна. Ответ сохранён; проверьте его перед публикацией.',cancel:'Публикация отменена. Полученный ответ сохранён локально.',storage:'Ответ не сохранён. Публикация остановлена; скопируйте текст.'}[failure],{exact:true}).waitFor();
   assert.equal(calls.filter(x=>x.o?.method==='POST').length,0,'Incomplete or stale results must never auto-publish');
