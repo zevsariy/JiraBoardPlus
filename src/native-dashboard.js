@@ -117,8 +117,34 @@
      else if(box.top-8-h>=pad)y=box.top-8-h;
      else if(box.left-8-w>=pad)x=box.left-8-w;
     }
-    options.style.left=Math.max(pad,Math.min(x,innerWidth-w-pad))+'px';
-    options.style.top=Math.max(pad,Math.min(y,innerHeight-h-pad))+'px';
+    // A neighbouring gadget can start anywhere in a custom grid. Keep Jira's
+    // header actions reachable, even when they only appear on hover.
+    const clampX=v=>Math.max(pad,Math.min(v,innerWidth-w-pad));
+    const left=clampX(x),bottom=innerHeight-pad;
+    const blocks=[...document.querySelectorAll('[data-jbp-native-item] .dashboard-item-header,[data-jbp-native-item] .gadget-header,#jbp-dashboard-editor')]
+     .map(n=>n.getBoundingClientRect()).filter(r=>r.height&&r.bottom>0&&r.top<innerHeight);
+    // Preserve the active gadget's resize edges as well as Jira controls.
+    blocks.push(b,
+     {left:box.left,right:box.right,top:box.bottom-22,bottom:box.bottom},
+     {left:box.right-12,right:box.right,top:box.top,bottom:box.bottom});
+    const natural=Math.min(options.scrollHeight+2,innerHeight-2*pad);
+    let best;
+    for(const start of new Set([left,clampX(b.left),pad,clampX(innerWidth)])){
+     const obstacles=blocks.filter(r=>r.right>start-4&&r.left<start+w+4).sort((a,b)=>a.top-b.top);
+     let top=pad;
+     for(const r of [...obstacles,{top:bottom+6,bottom:bottom}]){
+      const end=Math.min(bottom,r.top-6),height=Math.min(natural,end-top);
+      if(height>0){
+       const pos=Math.max(top,Math.min(y,end-height));
+       const cost=(natural-height)*20+Math.abs(pos-y)+Math.abs(start-left);
+       if(!best||cost<best.cost)best={start,pos,height,cost};
+      }
+      top=Math.max(top,r.bottom+6);
+     }
+    }
+    options.style.left=(best?.start??left)+'px';
+    options.style.top=(best?.pos??pad)+'px';
+    options.style.maxHeight=best&&best.height<natural?Math.floor(best.height)+'px':'';
    };
    options.addEventListener('toggle',()=>h.positionOptions());r.append(bar,options);row.node.prepend(h);controls.set(row.id,h);
   }
