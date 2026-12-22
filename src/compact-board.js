@@ -6,6 +6,16 @@ globalThis.JbpCompactBoard = (() => {
     let held = false;
     const style = document.createElement('style');
     style.textContent = `
+      /* Auto-fill limits the number of tracks without measuring cards or reparenting Jira drop targets. */
+      #ghx-pool[data-jbp-compact="2"]{--jbp-track:calc((100% - 6px) / 2)}
+      #ghx-pool[data-jbp-compact="3"]{--jbp-track:calc((100% - 12px) / 3)}
+      #ghx-pool:is([data-jbp-compact="2"],[data-jbp-compact="3"]) :is(.ghx-column:not(:has(> .ghx-issues)),.ghx-column > .ghx-issues):not([hidden],[data-jbp-folded-column]){
+        display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(176px,var(--jbp-track))),1fr));
+        column-gap:6px;align-content:start;align-items:start;
+      }
+      #ghx-pool:is([data-jbp-compact="2"],[data-jbp-compact="3"]) :is(.ghx-column,.ghx-issues) > :not(.ghx-issue,.ghx-issue-compact,.ui-sortable-placeholder,.ghx-issue-placeholder){grid-column:1/-1}
+      #ghx-pool:is([data-jbp-compact="2"],[data-jbp-compact="3"]) :is(.ghx-issue,.ghx-issue-compact,.ui-sortable-placeholder):not(.ui-sortable-helper,.ghx-dragging){min-width:0!important;width:auto!important;margin-inline:0!important;justify-self:stretch;overflow-wrap:anywhere}
+
       :is(#ghx-plan,#ghx-backlog)[data-jbp-compact] :is(.ghx-issue-compact,.ghx-issue)[data-issue-key]{margin-block:0!important;min-height:24px!important;padding-block:0!important}
       :is(#ghx-plan,#ghx-backlog)[data-jbp-compact] :is(.ghx-issue-compact,.ghx-issue)[data-issue-key] .ghx-row{margin-block:1px!important}
       :is(#ghx-plan,#ghx-backlog)[data-jbp-compact] .ghx-issue-compact .js-issue-context-menu-trigger{height:24px!important;padding-block:0!important}
@@ -56,7 +66,10 @@ globalThis.JbpCompactBoard = (() => {
       if (held) return [];
       const active = pool?.id === 'ghx-pool' ? settings?.enabled : pool?.matches('#ghx-plan,#ghx-backlog') && settings?.backlogEnabled;
       document.querySelectorAll('[data-jbp-compact]').forEach(n=>{if(n!==pool||!active)n.removeAttribute('data-jbp-compact');});
-      if (active) pool.setAttribute('data-jbp-compact','');
+      if (active) {
+        const layout=pool.id==='ghx-pool' && [2,3].includes(settings.perRow)?String(settings.perRow):'';
+        if(pool.getAttribute('data-jbp-compact')!==layout)pool.setAttribute('data-jbp-compact',layout);
+      }
       const groups = scan(pool), byNode = new Map(records.map(r=>[r.card,r]));
       for (const group of groups) {
         const folded = active && settings.collapsed.includes(group.key);

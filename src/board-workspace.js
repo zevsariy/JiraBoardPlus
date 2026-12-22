@@ -124,7 +124,33 @@
     if(root){root.querySelector('[data-reset]').disabled=!Object.values(filter).some(Boolean);text(root.querySelector('[data-applied]'),'Применено: '+(Object.entries(filter).filter(([,v])=>v).map(([k,v])=>(C.fields[k]||'Поиск')+': '+({__empty:'не заполнено',overdue:'просрочено (UTC)',none:'нет срока',set:'есть срок'}[v]||v)).join(' · ')||'все доступные карточки'));}
     updateOptions();
   }
-  let quick, densityHint;
+  let quick, densityHint, rowPicker;
+  function createRowPicker(){
+    const group=el('div');
+    group.dataset.rowPicker='';
+    group.setAttribute('role','group');
+    group.setAttribute('aria-label','Карточек в ряд');
+    group.title='В узкой колонке поместится меньше карточек';
+    group.append(el('span','Карточек в ряд'));
+    for(const n of [1,2,3]){
+      const choice=button(String(n),async()=>{
+        if(saving||loading||!pool?.isConnected||pool.id!=='ghx-pool'||!state.compact.enabled||
+           route()?.id!==board||route()?.planning||n===(state.compact.perRow||1))return;
+        const hint=densityHint;
+        delete hint.dataset.error;
+        try{
+          if(await save({...state,compact:{...state.compact,perRow:n}}))drawCards();
+        }catch(error){
+          status(error.message);
+          hint.dataset.error='';
+          text(hint,error.message);
+        }
+      });
+      choice.dataset.perRow=String(n);
+      group.append(choice);
+    }
+    return group;
+  }
   const densityKey=()=>pool?.id==='ghx-pool'?'enabled':'backlogEnabled';
   async function toggleDensity(){
     const key=densityKey();
@@ -137,6 +163,15 @@
     if(!toggle||!list)return;
     const active=pool?.id==='ghx-pool'&&!!compact;
     const enabled=!!state.compact[densityKey()];
+    const showPicker=active&&enabled;
+    if(rowPicker.hidden===showPicker){
+      rowPicker.hidden=!showPicker;
+      if(rowPicker.parentElement?.hasAttribute('data-picker-row'))rowPicker.parentElement.hidden=!showPicker;
+    }
+    for(const choice of rowPicker.querySelectorAll('button')){
+      choice.setAttribute('aria-pressed',String(Number(choice.dataset.perRow)===(state.compact.perRow||1)));
+      choice.disabled=loading||saving||!account;
+    }
     toggle.hidden=!compact;list.hidden=!active||!state.compact.enabled;
     toggle.setAttribute('aria-pressed',String(enabled));
     quick.setAttribute('aria-pressed',String(enabled));
@@ -232,12 +267,22 @@
       try{await toggleDensity();}
       catch(error){hint.dataset.error='';text(hint,error.message);}
     });
+    rowPicker=createRowPicker();
+    rowPicker.hidden=true;
     quick.disabled=true;
     quick.setAttribute('aria-label','Компактный вид');
     densityHint=el('small','Загрузка…');
     densityHint.setAttribute('role','status');
     quick.append(densityHint);
     const compactToggle=button('Компактный список',action(toggleDensity));compactToggle.dataset.compactToggle='';bar.append(compactToggle);
+    const pickerStyle=el('style',`
+      [data-row-picker]:not([hidden]){display:flex;align-items:center;gap:4px;padding:2px 8px;font:13px system-ui;color:var(--ui-text,#172b4d)}
+      [data-row-picker] span{flex:1}
+      [data-row-picker] button{min-width:32px;min-height:32px;border:1px solid var(--ui-line,#dfe1e6);border-radius:3px;background:var(--ui-surface,#fff);color:inherit;cursor:pointer}
+      [data-row-picker] button[aria-pressed=true]{background:var(--ui-tint,#e9f2ff);color:var(--ui-primary,#0052cc);border-color:currentColor;font-weight:600}
+    `);
+    rowPicker.append(pickerStyle);
+    bar.append(rowPicker);
     const compactColumns=el('div');compactColumns.dataset.compactColumns='';compactColumns.className='actions';compactColumns.style.flexBasis='100%';bar.append(compactColumns);
     const count=el('span');count.className='count';count.setAttribute('role','status');bar.append(count);
     const details=el('details');details.append(el('summary','Фильтры и сохранение представления'));const form=el('div');form.className='filters';
@@ -291,7 +336,7 @@
     newView.className='actions new-view';
     newView.append(label('Название нового представления',name),create);
     details.append(form,hint,actions,newView);
-    bar.append(details);const applied=el('p');applied.className='hint';applied.dataset.applied='';const msg=el('p',message);msg.className='hint';msg.dataset.message='';msg.setAttribute('role','status');root.append(bar,applied,msg);globalThis.JbpCompactPanel?.mount(root,'Личная доска',{board:true,quick:compact?quick:null});pool.before(host);viewOptions();inputs();
+    bar.append(details);const applied=el('p');applied.className='hint';applied.dataset.applied='';const msg=el('p',message);msg.className='hint';msg.dataset.message='';msg.setAttribute('role','status');root.append(bar,applied,msg);globalThis.JbpCompactPanel?.mount(root,'Личная доска',{board:true,quick:compact?quick:null,rowPicker});pool.before(host);viewOptions();inputs();
   }
   function refresh(){
     timer=null;const r=route(), user=currentAccount(), next=r?`${r.id}:${user}`:'';
