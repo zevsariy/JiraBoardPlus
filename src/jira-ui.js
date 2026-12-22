@@ -1,5 +1,5 @@
 // Shared UI for content scripts. All selectors are scoped to JBP roots.
-const JbpJiraUI = (() => {
+globalThis.JbpJiraUI ??= (() => {
   function install(){
     if(document.getElementById('jbp-jira-ui-css'))return;
     const style=document.createElement('style');
@@ -54,7 +54,40 @@ dialog.jbp-ui::backdrop{background:var(--ds-blanket,#091e4277)}
     node.id=id;
     return node;
   }
+  // Shadow roots isolate AUI rules. Install once, without touching host Jira CSS.
+  function surface(root){
+    if(!root?.host||root.querySelector('style[data-jbp-surface]'))return;
+    const style=document.createElement('style');
+    style.dataset.jbpSurface='';
+    style.textContent=`
+:host{--jbp-paper:var(--ds-surface-overlay,var(--ui-surface));--jbp-ink:var(--ds-text,var(--ui-text));--jbp-rule:var(--ds-border,var(--ui-line));--jbp-accent:var(--ds-background-brand-bold,var(--ui-primary))}
+dialog[data-jbp-dialog],section[data-inline-templates],.bar{font:14px/1.45 var(--ui-font);color:var(--jbp-ink);background:var(--jbp-paper);border:1px solid var(--jbp-rule);border-radius:6px;overflow-wrap:anywhere;box-sizing:border-box}
+dialog[data-jbp-dialog]{border-radius:6px!important;background:var(--jbp-paper)!important;animation:none;padding:16px 24px 24px;max-width:calc(100vw - 32px);max-height:90dvh;overscroll-behavior:contain;box-shadow:var(--ds-shadow-overlay,0 12px 40px #091e4255);scroll-padding-top:72px}
+dialog[data-jbp-dialog]::backdrop{background:var(--ds-blanket,#091e4277)}
+dialog[data-jbp-dialog] h2{color:inherit;font-size:20px;line-height:1.3;font-weight:600;margin:0 0 16px}
+dialog[data-jbp-dialog] :is(.assistant-header,.composer-header){position:sticky;top:-16px;background:var(--jbp-paper);padding:12px 0;margin-bottom:12px;border-bottom:1px solid var(--jbp-rule);z-index:3}
+dialog[data-jbp-dialog] header h2{margin:4px 0}
+:is(dialog[data-jbp-dialog],section[data-inline-templates],.bar) :is(input:not([type=checkbox],[type=radio]),select,textarea){max-width:100%;min-width:0;border-radius:3px;box-sizing:border-box;color:var(--jbp-ink);background:var(--ds-background-input,var(--ui-surface));border:1px solid var(--ds-border-input,var(--ui-line));padding:6px 8px}
+:is(dialog[data-jbp-dialog],section[data-inline-templates],.bar) button:not([role=option],.edge,.handle){min-height:32px;max-width:100%;font:500 14px/1.4 var(--ui-font);padding:4px 10px;border-radius:3px;white-space:normal;overflow-wrap:anywhere}
+:is(dialog[data-jbp-dialog],section[data-inline-templates],.bar) button:is(.primary,#run){background:var(--jbp-accent);color:var(--ds-text-inverse,var(--ui-on-primary));border-color:transparent}
+dialog[data-jbp-dialog] #results [aria-selected=true]{background:var(--ds-background-selected,var(--ui-tint));color:var(--ds-text-selected,var(--ui-primary));box-shadow:inset 3px 0 var(--jbp-accent)}
+:focus-visible{outline:2px solid var(--ds-border-focused,var(--ui-primary));outline-offset:2px}
+@media(max-width:540px){dialog[data-jbp-dialog]{padding-inline:16px;max-width:calc(100vw - 16px)}}
+@media(prefers-reduced-motion:no-preference){dialog[data-jbp-dialog][open]{animation:jbp-enter 120ms ease-out}@keyframes jbp-enter{from{opacity:0;transform:translateY(-4px)}}}
+`;
+    root.append(style);
+  }
   function dialog(id){
+    if(id instanceof HTMLDialogElement){
+      const node=id;
+      surface(node.getRootNode());
+      node.dataset.jbpDialog='';
+      return {node,show(focus){
+        if(!node.open)node.showModal();
+        const target=focus||node.querySelector('h2');
+        if(target){if(target.matches('h2'))target.tabIndex=-1;target.focus({preventScroll:true});}
+      }};
+    }
     install();
     const node=document.createElement('dialog');
     node.className='jbp-ui';
@@ -71,5 +104,5 @@ dialog.jbp-ui::backdrop{background:var(--ds-blanket,#091e4277)}
     }
     return {node,body,footer,show};
   }
-  return {bar,dialog};
+  return {bar,dialog,surface};
 })();

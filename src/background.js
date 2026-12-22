@@ -24,7 +24,7 @@ async function scheduleNext(state) {
 }
 let chain = Promise.resolve();
 const serial = fn => { const next = chain.then(fn); chain = next.catch(() => {}); return next; };
-const CONTENT_FILES = ["src/runtime-messages.js", "src/compact-panel.js", "src/work-calendar-core.js", "src/network-client.js", "src/control-core.js", "src/ui-theme.js", "src/jira-theme.js", "src/api.js", "src/team-panel.js", "src/content.js", "src/board-core.js", "src/board-workspace-core.js", "src/compact-board.js", "src/board-workspace.js", "src/active-board.js", "src/native-refresh.js", "src/sprint-core.js", "src/sprint-client.js", "src/sprint-capacity.js", "src/ai-markdown.js", "src/ai-ui.js", "src/ai-board.js", "src/sprint-ui.js", "src/sprint-report.js"];
+const CONTENT_FILES = ["src/runtime-messages.js", "src/compact-panel.js", "src/work-calendar-core.js", "src/network-client.js", "src/control-core.js", "src/ui-theme.js", "src/jira-theme.js", "src/jira-ui.js", "src/api.js", "src/team-panel.js", "src/content.js", "src/board-core.js", "src/board-workspace-core.js", "src/compact-board.js", "src/board-workspace.js", "src/active-board.js", "src/native-refresh.js", "src/sprint-core.js", "src/sprint-client.js", "src/sprint-capacity.js", "src/ai-markdown.js", "src/ai-ui.js", "src/ai-board.js", "src/sprint-ui.js", "src/sprint-report.js"];
 function isJiraPage(url,base){return !!base && typeof url==='string' && url.startsWith(base+'/');}
 async function broadcastPrefs(prefs,base){if(base===undefined)base=(await read()).baseUrl;if(!base)return;const tabs=await chrome.tabs.query({url:new URL(base).origin+'/*'});await Promise.allSettled(tabs.filter(t=>isJiraPage(t.url,base)).map(t=>chrome.tabs.sendMessage(t.id,{type:'boardPrefsChanged',prefs})));}
 async function syncContent(){
@@ -50,7 +50,7 @@ async function syncContent(){
 }
 async function syncNativeDashboard(base,permitted){
   const matches=permitted?[base+'/secure/Dashboard.jspa*']:[];
-  for(const entry of [{id:'jbp-native-dashboard-guard',js:['src/native-dashboard-guard.js'],world:'MAIN',runAt:'document_start'},{id:'jbp-native-dashboard',js:['src/runtime-messages.js','src/ui-theme.js','src/jira-theme.js','src/compact-panel.js','src/native-dashboard-core.js','src/native-dashboard.js'],world:'ISOLATED',runAt:'document_idle'}]){
+  for(const entry of [{id:'jbp-native-dashboard-guard',js:['src/native-dashboard-guard.js'],world:'MAIN',runAt:'document_start'},{id:'jbp-native-dashboard',js:['src/runtime-messages.js','src/ui-theme.js','src/jira-theme.js','src/compact-panel.js','src/jira-ui.js','src/native-dashboard-core.js','src/native-dashboard.js'],world:'ISOLATED',runAt:'document_idle'}]){
     const old=await chrome.scripting.getRegisteredContentScripts({ids:[entry.id]});
     if(old.length&&JSON.stringify(old[0].matches)===JSON.stringify(matches)&&JSON.stringify(old[0].js)===JSON.stringify(entry.js)&&old[0].world===entry.world)continue;
     if(old.length)await chrome.scripting.unregisterContentScripts({ids:[entry.id]});
@@ -75,7 +75,7 @@ async function syncIssueUI(base,permitted){
 }
 async function syncComposer(base,permitted){
   const bridgeId='jbp-composer-fields-bridge',bridgeMatches=permitted?[base+'/*']:[],registered=await chrome.scripting.getRegisteredContentScripts({ids:[bridgeId]});if(registered.length&&JSON.stringify(registered[0].matches)!==JSON.stringify(bridgeMatches))await chrome.scripting.unregisterContentScripts({ids:[bridgeId]});if(permitted&&(!registered.length||JSON.stringify(registered[0].matches)!==JSON.stringify(bridgeMatches)))await chrome.scripting.registerContentScripts([{id:bridgeId,matches:bridgeMatches,js:['src/composer-fields-bridge.js'],world:'MAIN',runAt:'document_start',persistAcrossSessions:true}]);
-  const id='jbp-composer',matches=permitted?[base+'/*']:[],js=['src/runtime-messages.js','src/ui-theme.js','src/jira-theme.js','src/compact-panel.js','src/composer-core.js','src/composer-rich.js','src/composer-fields.js','src/composer-builder.js','src/composer.js','src/quick-navigation-core.js','src/quick-navigation.js','src/issue-assistant-core.js','src/issue-assistant.js'];
+  const id='jbp-composer',matches=permitted?[base+'/*']:[],js=['src/runtime-messages.js','src/ui-theme.js','src/jira-theme.js','src/compact-panel.js','src/jira-ui.js','src/composer-core.js','src/composer-rich.js','src/composer-fields.js','src/composer-builder.js','src/composer.js','src/quick-navigation-core.js','src/quick-navigation.js','src/issue-assistant-core.js','src/issue-assistant.js'];
   const old=await chrome.scripting.getRegisteredContentScripts({ids:[id]});
   if(old.length&&JSON.stringify(old[0].matches)===JSON.stringify(matches)&&JSON.stringify(old[0].js)===JSON.stringify(js))return;
   if(old.length)await chrome.scripting.unregisterContentScripts({ids:[id]});

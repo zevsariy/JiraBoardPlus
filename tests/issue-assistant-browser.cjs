@@ -7,9 +7,12 @@ require('../src/composer-core.js');require('../src/issue-assistant-core.js');req
  await ctx.exposeBinding('assistantRPC',async({page},m)=>{try{let data;if(m.type==='aiGet')data=all.jbpAI;else if(m.type==='composer'){if(m.op==='get')data=composer;else {if(draftFailure)throw Error('Draft quota');composer=JbpComposer.change(composer,m);data=composer;}}else if(m.type==='aiCancel'){cancelRelease?.();rejectAI?.(Error('Analysis canceled'));data=true;}else data=await JbpIssueAssistantWorker.handle(m,{id:'extension',frameId:0,tab:{id:1},url:page.url()},base,tx);return {ok:true,data};}catch(e){return {ok:false,error:e.message};}});
  await ctx.addInitScript(()=>{globalThis.chrome={runtime:{sendMessage:m=>assistantRPC(m)}};});
  await ctx.route('**/*',r=>{assert.equal(r.request().resourceType(),'document','No automatic network requests');return r.fulfill({contentType:'text/html',body:'<meta charset="utf-8"><meta name="ajs-remote-user" content="alice"><span id="'+keyNode+'">D-1</span><h1 id="summary-val">Page title</h1><span id="type-val">Bug</span><div id="description-val">Page description</div>'});});
- const p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));async function boot(node='issuekey-val',hub=false){keyNode=node;await p.goto(base+'/browse/D-1');for(const file of [...(hub?['compact-panel']:[]),'ui-theme','jira-theme','composer-core','issue-assistant-core','issue-assistant'])await p.addScriptTag({path:path.join(__dirname,'../src/'+file+'.js')});}
+ const p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));async function boot(node='issuekey-val',hub=false){keyNode=node;await p.goto(base+'/browse/D-1');for(const file of [...(hub?['compact-panel']:[]),'ui-theme','jira-theme','jira-ui','composer-core','issue-assistant-core','issue-assistant'])await p.addScriptTag({path:path.join(__dirname,'../src/'+file+'.js')});}
  await boot();assert.equal(calls.length,0);const open=async(advanced=true)=>{await p.getByRole('button',{name:'Анализ ИИ',exact:true}).click();await p.getByText('Готово к анализу.').waitFor();if(advanced)await p.getByText('Данные, настройки анализа и история',{exact:true}).click();};
  await open(false);
+ assert.equal(await p.locator('dialog[data-jbp-dialog]').count(),1);
+ assert.equal(await p.locator('dialog').evaluate(n=>getComputedStyle(n).borderRadius),'6px');
+ assert.ok(await p.locator('dialog h2').evaluate(e=>e.matches(':focus')));
  const settingsBefore=JSON.stringify(all.jbpAI);
  assert.equal(await p.getByLabel('Я проверил данные и разрешаю отправить их указанному серверу',{exact:true}).isVisible(),false);
  assert.equal(await p.getByRole('button',{name:'Отправить в ИИ',exact:true}).isVisible(),false);

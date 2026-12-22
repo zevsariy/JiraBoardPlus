@@ -10,11 +10,12 @@ const {chromium}=require('playwright'),path=require('node:path'),assert=require(
  globalThis.dirtyEvents=[];
  for(const type of ['input','change'])native.addEventListener(type,e=>dirtyEvents.push(e.type));
  document.querySelector('form').addEventListener('submit',e=>{e.preventDefault();submissions++;});});
- for(const f of ['compact-panel','ui-theme','jira-theme','composer-core','composer-rich','composer-fields','composer-builder','composer'])await page.addScriptTag({path:path.join(__dirname,'../src/'+f+'.js')});
+ for(const f of ['compact-panel','ui-theme','jira-theme','jira-ui','composer-core','composer-rich','composer-fields','composer-builder','composer'])await page.addScriptTag({path:path.join(__dirname,'../src/'+f+'.js')});
  await page.getByLabel('Шаблон задачи',{exact:true}).waitFor();
  assert.deepEqual(await page.evaluate(()=>[...new FormData(document.querySelector('form'))]),await page.evaluate(()=>beforeMount));
  assert.deepEqual(await page.evaluate(()=>dirtyEvents),[],'Mounting JBP should not mark the Jira form dirty');
  const open=()=>page.getByRole('button',{name:'Управлять шаблонами',exact:true}).click();await open();const panel=page.getByRole('region',{name:'Шаблоны задач',exact:true});await panel.waitFor();
+ assert.ok(await panel.evaluate(n=>!!n.getRootNode().querySelector('style[data-jbp-surface]')));
  assert.equal(await page.locator('dialog').count(),0,'Templates are inside native Jira form, not a separate modal');assert.equal(await page.locator('form [data-jbp-composer-dialog]').count(),1);assert.equal(await panel.getByLabel('Название шаблона',{exact:true}).isVisible(),false,'Editing is collapsed');
  const pick=panel.getByLabel('Шаблон',{exact:true});assert.equal(await pick.locator('option[value=epic]').count(),0,'Only matching issue type is offered');await pick.selectOption('task');
  const variable=panel.getByLabel('Переменная: Goal',{exact:true});await variable.fill('A useful goal');await variable.press('Enter');assert.equal(await page.evaluate(()=>submissions),0);
