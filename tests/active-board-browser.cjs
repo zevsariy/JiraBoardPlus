@@ -31,10 +31,30 @@ const assert = require('node:assert/strict');
       let code = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8').replace("location.protocol!=='https:'", "location.protocol!=='http:'");
       await page.addScriptTag({ content: code });
     }
+    const card=page.locator('[data-issue-key="DEMO-1"]').first();
+    await card.evaluate(el=>{
+      el.style.width='740px';
+      el.insertAdjacentHTML('beforeend','<div class="ghx-card-footer" style="display:flex;flex-wrap:wrap"><span style="width:40px;height:20px">Task</span></div>');
+    });
+    const nativeHeight=(await card.boundingBox()).height;
     assert.equal(calls.length, 0);
     await page.evaluate(() => setBoardPrefs({ daily: true, scope: true, age: true, color: '#ff8800', borderWidth: 5, scopeFill: true, fillColor: '#ffeecc' }));
     await page.locator('[data-jbp-card]').first().waitFor();
     await page.getByText('9,5 ч', { exact: true }).first().waitFor();
+    assert.equal((await card.boundingBox()).height,nativeHeight,'Late JBP tags must share the native footer');
+    await page.addScriptTag({path:path.join(__dirname,'../src/compact-board.js')});
+    await page.evaluate(()=>{
+      const view=JbpCompactBoard.create(()=>{}),pool=document.querySelector('#ghx-pool');
+      for(const enabled of [true,false,true,false]){
+        view.apply(pool,{enabled,collapsed:[]},[]);
+        pool.getBoundingClientRect();
+      }
+    });
+    assert.equal((await card.boundingBox()).height,nativeHeight,'Restoring normal mode must restore the original height');
+    assert.equal(await card.locator('[data-jbp-card]').count(),1);
+    await card.evaluate(el=>el.style.width='170px');
+    assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth),'Tags must wrap inside narrow cards');
+    await card.evaluate(el=>el.style.width='740px');
     assert.equal(await page.locator('[data-jbp-added]').count(), 1);
     assert.equal(await page.locator('[data-jbp-added]').getAttribute('data-issue-key'), 'DEMO-1');
     assert.equal(await page.locator('[data-jbp-added]').evaluate(el => el.style.getPropertyValue('--jbp-added')), '#ff8800');
