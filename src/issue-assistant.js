@@ -93,7 +93,12 @@
   const advanced=node('details',undefined,box);node('summary','Данные, настройки анализа и история',advanced);
   for(const el of existing)if(![header,status,modePick.parentElement,destination,answer.parentElement,marker,markerHint,cancel].includes(el))advanced.append(el);
   box.append(modePick.parentElement,destination,intro,quick,cancel,status,commentLink,result,advanced);advanced.prepend(fastLabel);result.append(save,publish);publish.className='primary';
-  const newAnalysis=button(advanced,'Новый анализ',()=>{if(busy)return;snap=snapshot();verified=verifiedPage=undefined;showSnapshot();record=null;answer.value='';unsaved=false;changedAck.checked=false;consent.checked=false;advanced.open=false;status.textContent='Выберите действие и запустите анализ.';renderRecord();quick.focus();});
+  const newAnalysis=button(result,'Новый анализ',()=>{
+    if(busy)return;
+    if((unsaved||(!answer.readOnly && answer.value!==record?.text)) &&
+       !window.confirm('В ответе есть несохранённый текст. Начать новый анализ и потерять этот текст?'))return;
+    fast.checked=false;
+    snap=snapshot();verified=verifiedPage=undefined;showSnapshot();record=null;answer.value='';unsaved=false;changedAck.checked=false;consent.checked=false;advanced.open=false;status.textContent='Выберите действие и запустите анализ.';renderRecord();quick.focus();});
   node('style','dialog{width:640px}dialog>p{margin:12px 0}dialog>details{border-top:1px solid var(--ui-line,#dfe1e6);margin-top:16px;padding-top:8px}dialog>section textarea{min-height:220px;resize:vertical}dialog>section[hidden],dialog button[hidden],dialog a[hidden]{display:none}dialog>button.primary{margin-left:0}dialog>details pre{max-height:240px;overflow:auto}dialog>section p{font-size:12px}dialog>p[role=status]{color:var(--ui-text,#172b4d)}',root);
   function renderSimple(){
    newAnalysis.disabled=busy;const rewrite=modePick.value==='rewrite';
@@ -101,7 +106,7 @@
    quick.textContent=fast.checked?(rewrite?'Предложить описание и добавить комментарий':'Анализировать и добавить комментарий'):(rewrite?'Предложить описание':'Анализировать описание');fast.disabled=busy;
    quick.disabled=busy||!config?.enabled||!snap;quick.hidden=!!record;cancel.hidden=!busy||!activeId;
    if(record){if(modePick.parentElement.parentElement!==advanced)advanced.append(modePick.parentElement);}else if(modePick.parentElement.parentElement!==box)box.insertBefore(modePick.parentElement,destination);destination.hidden=!!record;intro.hidden=!!record;
-   markerHint.hidden=record?.state==='published';result.hidden=!record;commentLink.hidden=record?.state!=='published'||!record.commentId;
+   save.hidden=publish.hidden=markerHint.hidden=record?.state==='published';result.hidden=!record;commentLink.hidden=record?.state!=='published'||!record.commentId;
    if(!commentLink.hidden)commentLink.href=location.pathname+'?focusedCommentId='+encodeURIComponent(record.commentId)+'#comment-'+encodeURIComponent(record.commentId);
    changedAck.parentElement.hidden=!record||currentFreshness().state!=='changed';
   }

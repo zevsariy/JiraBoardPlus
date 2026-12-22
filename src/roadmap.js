@@ -32,12 +32,16 @@ globalThis.JbpRoadmapMount=function(document,chrome=globalThis.chrome,window=glo
  function leaveViewport(){viewport=false;ganttStage.classList.remove('rm-viewport');fullscreenState();}
  fullscreen.onclick=async()=>{if(viewport){leaveViewport();return;}if(document.fullscreenElement===ganttStage){await document.exitFullscreen();return;}setView(false);try{await ganttStage.requestFullscreen();}catch{if(!ganttStage.isConnected)return;viewport=true;ganttStage.classList.add('rm-viewport');fullscreenState();}};
  document.addEventListener('fullscreenchange',fullscreenState);
- document.addEventListener('keydown',e=>{if(viewport&&e.key==='Escape'){e.preventDefault();leaveViewport();}});
+ document.addEventListener('keydown',e=>{if(viewport&&$('details').hidden&&e.key==='Escape'&&!e.isComposing&&!e.defaultPrevented){e.preventDefault();leaveViewport();}});
  treeWidth.onchange=()=>{draw();if(key)chrome.storage.local.set({[key+':treeWidth']:Number(treeWidth.value)}).catch(e=>message(e.message));};
  function navigate(id){if(!model)return;selectSection('plan');const parents=new Map();for(const n of model.nodes)for(const child of n.children)parents.set(child.key,n.key);let at=id;const seen=new Set();while(parents.has(at)&&!seen.has(at)){seen.add(at);at=parents.get(at);collapsed.delete(at);}selectedIssue=id;$('team').value='*';$('group').value='tree';setView(false);draw();$('timeline').jbpNavigate?.(id);}
  const closeDetails=el('button','Закрыть ×');closeDetails.id='rm-details-close';closeDetails.setAttribute('aria-label','Закрыть подробности задачи');$('details').prepend(closeDetails);$('details').setAttribute('role','region');$('details').setAttribute('aria-labelledby','rm-details-title');let detailsFocus=null;
- function hideDetails(){$('details').hidden=true;if(detailsFocus?.isConnected)detailsFocus.focus({preventScroll:true});else searchInput.focus({preventScroll:true});}
- closeDetails.onclick=hideDetails;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('details').hidden){e.preventDefault();hideDetails();}});
+ function hideDetails(){
+   $('details').hidden=true;
+   const source=detailsFocus?.isConnected?detailsFocus:$('timeline').querySelector('[data-issue="'+CSS.escape(selectedIssue)+'"] .rm-node');
+   (source||fullscreen).focus({preventScroll:true});
+ }
+ closeDetails.onclick=hideDetails;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented&&!e.isComposing&&!$('details').hidden){e.preventDefault();hideDetails();}});
  const configGroups=[['Иерархия задач',['levels','add-level']],['Даты, команды и зависимости',['fields','date-mode','dependency']],['Внешний вид и колонки',['column-picker','dependency-picker','quality-picker']],['Правила контроля и исключения',['no-sprint','exclude']]];
  for(const [title,ids] of configGroups){const group=el('details');group.className='rm-config-group';group.append(el('summary',title));for(const id of ids){const node=$(id),target=node.closest('fieldset')||node.closest('label')||node;group.append(target);}$('save').before(group);}
  const limitLabel=el('label','Лимит задач');const loadLimit=el('select');loadLimit.id='rm-load-limit';loadLimit.append(new Option('До 2000','2000'),new Option('До 5000 · большой план','5000'));limitLabel.append(loadLimit);$('refresh').before(limitLabel);

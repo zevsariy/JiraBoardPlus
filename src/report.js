@@ -62,11 +62,28 @@ globalThis.JbpReportsMount=function(document,options={}){
             resultSearch.set(q.id, search.value);
             const needle = search.value.trim().toLocaleLowerCase('ru-RU'); let visible = 0;
             for (const row of searchableRows) { row.element.hidden = !row.text.includes(needle); if (!row.element.hidden) visible++; }
-            count.textContent = `Показано: ${visible} из ${searchableRows.length}`;
+            count.textContent = `Показано: ${visible} из ${searchableRows.length}` + (needle && visible ? ' · ↓ К задачам' : '');
             reset.disabled = !search.value; empty.hidden = visible > 0; wrap.hidden = visible === 0;
           }
           search.addEventListener('input', filterRows);
-          search.addEventListener('keydown', event => { if (event.key === 'Escape' && search.value && !event.isComposing) { event.preventDefault(); event.stopPropagation(); search.value = ''; filterRows(); } });
+          search.addEventListener('keydown', event => {
+            if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+            if (event.key === 'Escape' && search.value) {
+              event.preventDefault(); event.stopPropagation(); search.value = ''; filterRows();
+            } else if (event.key === 'ArrowDown') {
+              const first = tbody.querySelector('tr:not([hidden]) td a');
+              if (first) { event.preventDefault(); first.focus(); }
+            }
+          });
+          tbody.addEventListener('keydown', event => {
+            if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
+                !['ArrowUp','ArrowDown','Escape'].includes(event.key) || !event.target.matches('a')) return;
+            event.preventDefault();
+            if (event.key === 'Escape') { search.focus(); return; }
+            const links = [...tbody.querySelectorAll('tr:not([hidden]) td a')];
+            const index = links.indexOf(event.target) + (event.key === 'ArrowDown' ? 1 : -1);
+            (index < 0 ? search : links[index])?.focus();
+          });
           tools.append(label, reset, count); table.append(tbody); wrap.append(table); section.append(tools, empty, wrap); filterRows();
         } else section.append(node('p', 'Запрос выполнен успешно. Задач в выдаче нет.', 'no-results'));
         if(d.changed.some(r=>r.changes?.length)){

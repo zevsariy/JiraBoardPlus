@@ -79,7 +79,14 @@
 
   node('p',inline?'Личный шаблон заполняет только выбранные поля. Описание переносится вместе с форматированием. Сохранение задачи — штатной кнопкой Jira.':'Личные шаблоны и черновики хранятся в этом браузере. Для восстановления черновика откройте библиотеку рядом с нужным полем Jira.',dialog);
   const status=node('p','',dialog);status.setAttribute('role','status');const body=node('div',undefined,dialog);
-  let acting=false;async function action(fn){if(acting)return;acting=true;try{await fn();}catch(e){status.textContent=e.message;}finally{acting=false;}}
+  let acting=false;async function action(fn){if(acting)return;acting=true;try{await fn();}catch(e){
+    status.textContent=e.message;
+    if(dialog.isConnected){
+      status.tabIndex=-1;
+      status.focus({preventScroll:true});
+      status.scrollIntoView({block:'center'});
+    }
+  }finally{acting=false;}}
   function input(parent,label,value='',tag='input'){const l=node('label',label,parent),el=node(tag,undefined,l);el.setAttribute('aria-label',label);el.value=value;return el;}
   async function preserve(el,textValue=el.value){const s=state(el);await s.chain.catch(()=>{});await rpc({op:'draftPut',id:uuid(),revision:0,context:context(el),field:field(el),original:textValue,text:textValue});}
   function assign(el,value){el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}
