@@ -115,15 +115,29 @@
     }
   }finally{acting=false;}}
   function input(parent,label,value='',tag='input'){const l=node('label',label,parent),el=node(tag,undefined,l);el.setAttribute('aria-label',label);el.value=value;return el;}
-  async function preserve(el,textValue=el.value){const s=state(el);await s.chain.catch(()=>{});await rpc({op:'draftPut',id:uuid(),revision:0,context:context(el),field:field(el),original:textValue,text:textValue});}
+  async function preserve(el,textValue=el.value){const s=state(el);await s.chain.catch(()=>{});return rpc({op:'draftPut',id:uuid(),revision:0,context:context(el),field:field(el),original:textValue,text:textValue});}
   function assign(el,value){el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}
   function check(el){if(!usable(el)||account()!==owner||(!inline&&context(el)!==targetContext)||(inline&&(!usable(target)||el.closest('form')!==targetForm))||targetContext.startsWith('Редактор /'))throw Error('Откройте нужное поле в текстовом режиме и вызовите библиотеку рядом с ним.');}
   async function render(){
    const data=await rpc({op:'get'});targetForm?.dispatchEvent(new CustomEvent('jbp-templates-updated',{detail:data.templates}));body.replaceChildren();
    const drafts=node('section',undefined,body);drafts.dataset.composerSection='drafts';drafts.id='composer-panel-drafts';drafts.setAttribute('role','tabpanel');drafts.setAttribute('aria-labelledby','composer-tab-drafts');drafts.hidden=inline;node('h3','Восстановление черновика',drafts);
    const select=input(drafts,'Сохранённые копии','','select');
-   node('option','Выберите черновик',select).value='';
+   function populateCopies(){
+    select.replaceChildren();
+    node('option','Выберите черновик',select).value='';
    for(const d of [...data.drafts].sort((a,b)=>b.updatedAt-a.updatedAt)){const o=node('option',d.context+' · '+d.field+' · '+new Date(d.updatedAt).toLocaleString(),select);o.value=d.id;}
+   }
+   populateCopies();
+   function refreshCopies(saved){
+    const id=select.value;
+    if(saved?.drafts){
+     data.drafts=saved.drafts;
+     populateCopies();
+     select.value=id;
+    }
+    select.onchange();
+    updateDraftActions();
+   }
    const preview=input(drafts,'Текст черновика','','textarea');preview.readOnly=true;
    const original=input(drafts,'Текст до редактирования','','textarea');original.readOnly=true;
    const warning=node('p','',drafts);let chosen;
@@ -154,15 +168,16 @@
      const copy=chosen,plan=descriptionPlan(copy),item=plan?.[0];
      if(!item)throw Error('Форма изменилась. Выберите черновик повторно.');
      const previous=item.backup?item.backup():item.before[0];
-     if(previous.trim())await preserve(item.nodes[0],previous);
+     const saved=previous.trim()?await preserve(item.nodes[0],previous):null;
      check(target);
      if(copy!==chosen||target.closest('form')!==targetForm)throw Error('Форма или черновик изменились.');
      JbpComposerFields.validate(targetForm,plan);
      JbpComposerFields.apply(targetForm,plan);
+     refreshCopies(saved);
      status.textContent='Описание восстановлено. Остальные поля не изменены.';
      return;
     }
-    if(!chosen||chosen.context!==context(target)||chosen.field!==field(target))throw Error('Выберите черновик этого поля и задачи.');const before=target.value,value=chosen.text;await preserve(target);check(target);if(target.value!==before)throw Error('Поле изменилось. Повторите восстановление.');assign(target,value);status.textContent='Восстановлено в редактор. Отправка в Jira не выполнялась.';}));
+    if(!chosen||chosen.context!==context(target)||chosen.field!==field(target))throw Error('Выберите черновик этого поля и задачи.');const before=target.value,value=chosen.text;const saved=await preserve(target);check(target);if(target.value!==before)throw Error('Поле изменилось. Повторите восстановление.');assign(target,value);refreshCopies(saved);status.textContent='Восстановлено в редактор. Отправка в Jira не выполнялась.';}));
    const deleteDraft=button(drafts,'Удалить выбранный черновик',()=>action(async()=>{if(!chosen)return;await rpc({op:'draftDelete',id:chosen.id,revision:chosen.revision});await render();status.textContent='Черновик удалён.';}));
    const updateDraftActions=()=>{restoreDraft.disabled=!descriptionReady&&(!chosen||!usable(target)||chosen.context!==context(target)||chosen.field!==field(target));deleteDraft.disabled=!chosen;};select.addEventListener('change',updateDraftActions);select.onchange();updateDraftActions();
    const templates=node('section',undefined,body);templates.dataset.composerSection='templates';templates.id='composer-panel-templates';templates.setAttribute('role','tabpanel');templates.setAttribute('aria-labelledby','composer-tab-templates');if(!inline)node('h3','Личные шаблоны задач и комментариев',templates);
