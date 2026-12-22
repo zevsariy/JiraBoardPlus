@@ -42,23 +42,44 @@
   const host=node('span');host.dataset.jbpComposerEditor=field(el);const root=host.attachShadow({mode:'open'});node('style',':host{display:block;clear:both;max-width:100%;margin:3px 0;box-sizing:border-box}:host([hidden]){display:none!important}button{font:12px system-ui;margin:4px;padding:4px 8px}span{font:12px system-ui;overflow-wrap:anywhere}details{display:inline-block;vertical-align:middle;margin-right:6px}summary{display:inline-block;font:700 10px/1.4 system-ui;padding:4px 6px;border:1px solid #8590a2;border-radius:6px;color:var(--ui-text,#172b4d);background:var(--ui-surface,#fff);cursor:pointer}summary:focus-visible{outline:2px solid #0052cc}details[open]{display:block}details[open]>div{display:flex;flex-wrap:wrap;gap:4px}button[hidden]{display:none!important}',root);
   const details=node('details',undefined,root),toggle=node('summary','JBP',details);toggle.setAttribute('aria-label','JBP — инструменты поля '+field(el));const actions=node('div',undefined,details);
   const status=node('span','',root);status.setAttribute('role','status');
-  if(field(el)==='summary'&&el.closest('form')){toggle.textContent='⋯';toggle.title='Черновики и другие действия поля';
-   const label=node('label','Шаблон задачи ',root),pick=node('select',undefined,label);pick.setAttribute('aria-label','Шаблон задачи');pick.style.maxWidth='100%';node('option','Выберите шаблон…',pick).value='';
+  const templateField=field(el)==='summary'&&el.closest('form');
+  if(templateField){
+   details.remove();
+   const bar=node('div',undefined,root);bar.className='template-bar';
+   const label=node('label','Шаблон задачи ',bar),pick=node('select',undefined,label);pick.setAttribute('aria-label','Шаблон задачи');pick.style.maxWidth='100%';node('option','Выберите шаблон…',pick).value='';
    let templates=[];const refresh=()=>{const chosen=pick.value;pick.replaceChildren();node('option','Выберите шаблон…',pick).value='';for(const t of templates.filter(t=>globalThis.JbpComposer?.matches(t,formContextFor(el))))node('option',t.name,pick).value=t.id;pick.disabled=pick.options.length===1;
     if(pick.disabled)pick.options[0].textContent=templates.length?'Нет шаблонов для этой формы':'Пока нет шаблонов';
     if([...pick.options].some(o=>o.value===chosen))pick.value=chosen;};
    rpc({op:'get'}).then(data=>{templates=data.templates;refresh();}).catch(e=>{status.textContent=e.message;});
    const form=el.closest('form'),changed=e=>{if(e.target.matches?.('[name=pid],[name=issuetype],#project-field,#issuetype-field'))refresh();},updated=e=>{templates=e.detail;refresh();};for(const type of ['change','input'])form.addEventListener(type,changed);form.addEventListener('jbp-templates-updated',updated);host.cleanup=()=>{for(const type of ['change','input'])form.removeEventListener(type,changed);form.removeEventListener('jbp-templates-updated',updated);};
-   pick.onchange=()=>{const selected=pick.value;if(selected){if(opened)closeLibrary();void library(el,{inline:true,selected,trigger:pick});}};
-   button(root,'Управлять шаблонами',e=>library(el,{inline:true,trigger:e.currentTarget}));
+   const show=(trigger,selected='',drafts=false)=>{
+    if(opened&&openedTarget===el){
+     if(!drafts&&!selected&&!pick.value)return;
+     closeLibrary();
+    }
+    pick.value=selected;
+    void library(el,{inline:!drafts,selected,trigger,drafts});
+   };
+   pick.onchange=()=>{if(pick.value)show(pick,pick.value);else if(openedTarget===el)closeLibrary();};
+   button(bar,'Управлять шаблонами',e=>show(e.currentTarget));
+   button(bar,'Черновики',e=>show(e.currentTarget,'',true));
+   root.append(status,actions);
   }
   globalThis.JbpUI?.mount(root,true);
-  button(actions,'Черновики и шаблоны',()=>library(el));
+  if(templateField)node('style',`
+   .template-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+   .template-bar label{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 240px;max-width:340px;white-space:nowrap}
+   .template-bar label select{width:100%;min-width:0}
+   .template-bar button,.template-bar select{margin:0;min-height:32px;max-width:100%}
+   .template-bar button{padding-inline:8px;white-space:normal}
+   .template-bar button[hidden]{display:none}
+  `,root);
+  else button(actions,'Черновики и шаблоны',()=>library(el));
   const retry=button(actions,'Повторить сохранение',async()=>{try{const s=state(el);await s.chain.catch(()=>{});const data=await rpc({op:'get'}),saved=data.drafts.find(x=>x.id===s.id);s.revision=saved?.revision||0;s.saved=saved?.text;await save(el,status);}catch(e){status.textContent='Не сохранено: '+e.message;}});retry.hidden=true;new MutationObserver(()=>{retry.hidden=!status.textContent.startsWith('Не сохранено:');if(!retry.hidden)details.open=true;}).observe(status,{childList:true});
   (el.closest('label')||el).insertAdjacentElement('afterend',host);controls.set(el,host);attached.set(el,host);editorResize.observe(el);el.addEventListener('beforeinput',()=>state(el));el.addEventListener('input',()=>{if(usable(el))save(el,status);});
  }
  let opened=false,closeLibrary,openedHost,openedTarget;
- async function library(target,{inline=false,selected='',trigger}={}){
+ async function library(target,{inline=false,selected='',trigger,drafts=false}={}){
   if(opened)return;opened=true;const opener=document.activeElement?.shadowRoot?.activeElement||document.activeElement;
   const targetContext=target&&context(target),targetForm=target?.closest('form');let refreshForm;const formChanged=e=>{if(inline&&e.target.matches?.('[name=pid],[name=issuetype],#project-field,#issuetype-field'))refreshForm?.();};if(inline)for(const type of ['input','change'])targetForm?.addEventListener(type,formChanged);
   const host=node('div',undefined,document.body);host.dataset.jbpComposerDialog='';openedHost=host;openedTarget=target;const root=host.attachShadow({mode:'open'});
@@ -76,7 +97,7 @@
   dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
   const header=node('header',undefined,dialog);header.className='composer-header';button(header,'Закрыть',close);node('h2',inline?'Шаблоны задач':'Локальные черновики и шаблоны',header);
   const sections=node('nav',undefined,header);sections.setAttribute('aria-label','Разделы библиотеки');sections.hidden=inline;
-  let activeSection=target&&field(target)==='comment'?'drafts':'templates';sections.setAttribute('role','tablist');
+  let activeSection=drafts||(target&&field(target)==='comment')?'drafts':'templates';sections.setAttribute('role','tablist');
   const showSection=(id,focus=false)=>{activeSection=id;for(const tab of sections.querySelectorAll('button')){const active=tab.dataset.section===id;tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;}for(const panel of body.querySelectorAll('[data-composer-section]'))panel.hidden=inline?panel.dataset.composerSection!=='templates':panel.dataset.composerSection!==id;if(focus){const heading=body.querySelector('[data-composer-section="'+id+'"] h3');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});heading.scrollIntoView({block:'nearest'});}}};
   for(const [id,label]of [['drafts','Черновики'],['templates','Шаблоны']]){const tab=button(sections,label,()=>showSection(id,true));tab.dataset.section=id;tab.id='composer-tab-'+id;tab.setAttribute('role','tab');tab.setAttribute('aria-controls','composer-panel-'+id);}
   tabKeyHandler=e=>{const tab=e.composedPath()[0];if(tab?.getAttribute?.('role')==='tab'&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const id=tab.dataset.section,next=e.key==='Home'?'drafts':e.key==='End'?'templates':id==='drafts'?'templates':'drafts';showSection(next);sections.querySelector('[data-section="'+next+'"]').focus();}};

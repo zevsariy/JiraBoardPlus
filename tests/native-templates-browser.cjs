@@ -32,6 +32,11 @@ const {chromium}=require('playwright'),path=require('node:path'),assert=require(
  assert.ok(await chooser.isDisabled());assert.equal(await chooser.innerText(),'Нет шаблонов для этой формы');
  await page.locator('[name=issuetype]').selectOption('3');
  assert.ok(await chooser.isEnabled());
+ await chooser.selectOption('epic');await panel.waitFor();
+ await open();assert.equal(await chooser.inputValue(),'');assert.equal(await panel.count(),1);
+ const currentPanel=await panel.elementHandle();await open();assert.ok(await currentPanel.evaluate(e=>e.isConnected),'Repeated management click keeps edits');
+ await panel.getByRole('button',{name:'Закрыть'}).click();
+ await chooser.selectOption('epic');await panel.waitFor();await chooser.selectOption('');await panel.waitFor({state:'detached'});
  for(let i=0;i<2;i++){
   await chooser.selectOption('epic');await panel.waitFor();await panel.getByRole('button',{name:'Закрыть'}).click();
   assert.equal(await chooser.inputValue(),'');assert.ok(await chooser.evaluate(e=>e.matches(':focus')));

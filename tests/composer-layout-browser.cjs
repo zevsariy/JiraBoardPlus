@@ -8,8 +8,9 @@ const {chromium}=require('playwright'),path=require('node:path'),assert=require(
  assert.equal(await page.locator('#ghx-swimlane-table [data-jbp-composer-editor]').count(),0,'Swimlane descriptions are not issue drafts');
  const field=await page.locator('#summary').boundingBox(),box=await helper.boundingBox();
  assert.ok(box.y>=field.y+field.height,'Draft tools must start below the input, never beside its right edge');
- assert.equal(await helper.getByRole('button',{name:'Черновики и шаблоны',exact:true}).isVisible(),false,'Actions default collapsed under JBP');
- await helper.locator('summary').click();await helper.getByRole('button',{name:'Черновики и шаблоны',exact:true}).waitFor();
+ assert.equal(await helper.locator('summary').count(),0);
+ const drafts=helper.getByRole('button',{name:'Черновики',exact:true});
+ assert.ok(await drafts.isVisible());
  const description=page.locator('[data-jbp-composer-editor=description]');await description.waitFor();await page.evaluate(()=>{document.getElementById('description').style.display='none';document.querySelector('.visual').hidden=false;});await description.waitFor({state:'hidden'});
  await page.evaluate(()=>{document.getElementById('description').style.display='block';document.querySelector('.visual').hidden=true;});await description.waitFor({state:'visible'});
  assert.equal(await description.count(),1,'Visual/text switch restores same helper without duplicate controls');
@@ -18,6 +19,7 @@ const {chromium}=require('playwright'),path=require('node:path'),assert=require(
  assert.equal(await description.count(),1,'Jira rich-editor cover switch must not duplicate tools');
  await page.screenshot({path:path.join(__dirname,'../test-output/composer-layout.png')});
  await page.addScriptTag({path:path.join(__dirname,'../src/ui-theme.js')});await page.addScriptTag({path:path.join(__dirname,'../src/jira-theme.js')});
- await helper.getByRole('button',{name:'Черновики и шаблоны',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Локальные черновики и шаблоны'});await dialog.waitFor();assert.equal(await dialog.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 255, 255)','Composer follows light Jira despite dark OS');await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
- console.log('Composer layout: controls below fields, collapsed actions, hidden in visual mode, restored in text mode without duplicates.');
+ for(const f of ['composer-core','composer-rich','composer-fields','composer-builder'])await page.addScriptTag({path:path.join(__dirname,'../src/'+f+'.js')});
+ await drafts.click();await page.getByRole('tab',{name:'Черновики',selected:true}).waitFor();const dialog=page.getByRole('dialog',{name:'Локальные черновики и шаблоны'});await dialog.waitFor();assert.equal(await dialog.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 255, 255)','Composer follows light Jira despite dark OS');await dialog.getByRole('button',{name:'Закрыть',exact:true}).click();
+ console.log('Composer layout: controls below fields, direct drafts, hidden in visual mode, restored in text mode without duplicates.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
