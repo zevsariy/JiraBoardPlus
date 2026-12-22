@@ -65,21 +65,30 @@ const assert=require('node:assert/strict');
     assert.equal(await page.locator('#jbp-lane-time').inputValue(),'60');
     assert.equal(await save.isDisabled(),true);
     await page.close();
-    const opened=[];
-    context.on('page',task=>task.on('framenavigated',frame=>{
-      if(frame===task.mainFrame() && frame.url().startsWith(base))opened.push(frame.url());
-    }));
+    // The worker can navigate its blank tab before Playwright emits "page".
+    // Observe committed URLs (including fragments) in Chrome before arming the alarm.
+    // Count document requests separately: reloading the same URL is not a URL change.
+    const documents=[];
+    context.on('request',request=>{
+      if(request.resourceType()==='document'&&request.url().startsWith(base+'/'))documents.push(request.url());
+    });
     const completed=context.waitForEvent('page',{timeout:6000}).then(task=>
       task.isClosed()?undefined:task.waitForEvent('close',{timeout:8000}));
-    const alarm=await worker.evaluate(async timer=>{
+    const alarm=await worker.evaluate(async ({timer,base})=>{
+      self.openedBoards=[];
+      chrome.tabs.onUpdated.addListener((_id,change)=>{
+        if(change.url?.startsWith(base+'/'))self.openedBoards.push(change.url);
+      });
       const alarm=await chrome.alarms.get(timer);
       await chrome.alarms.create(timer,{when:Date.now()+150});
       return alarm;
-    },timer);
+    },{timer,base});
     assert.equal(alarm.periodInMinutes,60);
     await completed;
     // Jira 11 sends unknown fragments to ManageRapidViews instead of the board.
-    assert.deepEqual(opened,[base+'/secure/RapidView.jspa?rapidView=4&tab=swimlanes']);
+    const expected=[base+'/secure/RapidView.jspa?rapidView=4&tab=swimlanes'];
+    assert.deepEqual(documents,expected);
+    assert.deepEqual(await worker.evaluate(()=>self.openedBoards),expected);
     const result=await worker.evaluate(async({key,timer})=>{
       const data=await chrome.storage.local.get([key,'result:'+timer]);
       return [data[key].saved['component-4'],data['result:'+timer],self.searches];
