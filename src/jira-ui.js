@@ -70,7 +70,10 @@ dialog[data-jbp-dialog] header h2{margin:4px 0}
 :is(dialog[data-jbp-dialog],section[data-inline-templates],.bar) :is(input:not([type=checkbox],[type=radio]),select,textarea){max-width:100%;min-width:0;border-radius:3px;box-sizing:border-box;color:var(--jbp-ink);background:var(--ds-background-input,var(--ui-surface));border:1px solid var(--ds-border-input,var(--ui-line));padding:6px 8px}
 :is(dialog[data-jbp-dialog],section[data-inline-templates],.bar) button:not([role=option],.edge,.handle){min-height:32px;max-width:100%;font:500 14px/1.4 var(--ui-font);padding:4px 10px;border-radius:3px;white-space:normal;overflow-wrap:anywhere}
 :is(dialog[data-jbp-dialog],section[data-inline-templates],.bar) button:is(.primary,#run){background:var(--jbp-accent);color:var(--ds-text-inverse,var(--ui-on-primary));border-color:transparent}
-dialog[data-jbp-dialog] #results [aria-selected=true]{background:var(--ds-background-selected,var(--ui-tint));color:var(--ds-text-selected,var(--ui-primary));box-shadow:inset 3px 0 var(--jbp-accent)}
+/* Native Jira button resets use !important, including on hover. */
+dialog[data-jbp-dialog] #results [role=option]{background:transparent!important;padding:8px 12px}
+dialog[data-jbp-dialog] #results [role=option]:hover{background:var(--ui-hover)!important}
+dialog[data-jbp-dialog] #results [role=option][aria-selected=true]{background:var(--ds-background-selected,var(--ui-tint))!important;color:var(--ds-text-selected,var(--ui-primary))!important;box-shadow:inset 3px 0 var(--jbp-accent)!important}
 :focus-visible{outline:2px solid var(--ds-border-focused,var(--ui-primary));outline-offset:2px}
 @media(max-width:540px){dialog[data-jbp-dialog]{padding-inline:16px;max-width:calc(100vw - 16px)}}
 @media(prefers-reduced-motion:no-preference){dialog[data-jbp-dialog][open]{animation:jbp-enter 120ms ease-out}@keyframes jbp-enter{from{opacity:0;transform:translateY(-4px)}}}
