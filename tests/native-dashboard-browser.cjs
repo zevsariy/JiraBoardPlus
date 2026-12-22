@@ -38,6 +38,17 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
   const requestCount=requests.length;
   await panel.getByRole('button',{name:'Настроить раскладку',exact:true}).click();
   assert.equal(await page.getByRole('button',{name:'Сохранить',exact:true}).isVisible(),true,'Save must remain directly visible after leaving JBP');
+  const toolbar=page.locator('#jbp-dashboard-editor .bar');
+  assert.ok((await toolbar.boundingBox()).height<=64,'Collapsed desktop editor fits one row');
+  const firstControl=page.locator('[data-gadget-id="1"]');
+  const opener=firstControl.getByRole('button',{name:/^Параметры /});
+  await opener.click();
+  const pop=firstControl.locator('[popover]');
+  assert.ok(await pop.getByRole('button',{name:'Выше Гаджет 1'}).isDisabled());
+  assert.ok(await pop.evaluate(n=>n.scrollWidth<=n.clientWidth));
+  await pop.getByRole('spinbutton').press('Escape');
+  await pop.waitFor({state:'hidden',timeout:2000});
+  assert.ok(await opener.evaluate(n=>n.matches(':focus')),'Escape restores gadget settings focus');
   const headingBox=await page.locator('#dashboard-content > .aui-page-header').boundingBox(),firstBox=await page.locator('#gadget-1-renderbox').boundingBox();assert.ok(firstBox.y>=headingBox.y+headingBox.height,'Dashboard heading must remain above the personal gadget grid');
   const control=id=>gadgetUI(page,id);
   await control(1).getByRole('combobox').selectOption('12');for(const id of [2,3,4])await control(id).getByRole('combobox').selectOption('4');
@@ -55,6 +66,16 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
   // Native capture handlers must never receive plugin-controlled drag/keyboard gestures.
   await page.locator('#gadget-1-renderbox h2').dispatchEvent('mousedown',{bubbles:true,cancelable:true});await page.locator('#gadget-1-renderbox h2').dispatchEvent('keydown',{key:' ',bubbles:true,cancelable:true});await page.locator('#gadget-1-renderbox .maximize').dispatchEvent('click',{bubbles:true,cancelable:true});await page.locator('#gadget-1-renderbox .refresh').click();
   assert.deepEqual(await page.evaluate(()=>[nativeDrags,nativeKeys,maximizeClicks,refreshClicks]),[1,0,0,1]); // only the real refresh button's mousedown passes through
+  const grip=firstControl.locator('.handle');
+  await grip.press('ArrowDown');
+  assert.equal(await page.locator('#gadget-1-renderbox').evaluate(n=>getComputedStyle(n).order),'1');
+  await grip.press('ArrowUp');
+  assert.equal(await page.locator('#gadget-1-renderbox').evaluate(n=>getComputedStyle(n).order),'0');
+  await grip.hover();await page.mouse.down();
+  await page.locator('[data-jbp-drag-shield]').waitFor({state:'attached'});
+  await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+  await page.locator('[data-jbp-drag-shield]').waitFor({state:'detached'});
+  await page.mouse.up();
   // Our own handle performs a visual reorder, not a native Jira drag.
   const handle=await control(4).getByRole('button',{name:'Переместить Гаджет 4',exact:true}).boundingBox(),target=await page.locator('#gadget-2-renderbox').boundingBox();
   await page.mouse.move(handle.x+15,handle.y+10);await page.mouse.down();await page.mouse.move(target.x+target.width/2,target.y+15,{steps:6});await page.mouse.up();
@@ -142,6 +163,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
   await editor.getByRole('status').filter({hasText:'Изменения отменены.'}).waitFor();
   await editor.getByRole('button',{name:'Закрыть сообщение'}).click();
   assert.equal(await editor.isVisible(),false,'finished editor leaves no persistent toolbar');
+  assert.equal(await custom.locator('#jbp-native-dashboard .bar .status').textContent(),'Применена ваша личная раскладка.');
   assert.equal(requests.filter(x=>x.path.startsWith('/rest/')||x.method!=='GET').length,0,'no Jira API or layout writes');assert.deepEqual(await worker.evaluate(()=>chrome.storage.local.get('jbpBoardPrefs').then(x=>x.jbpBoardPrefs)),{daily:true,unknownSetting:42});assert.deepEqual(errors,[]);
   console.log('Native dashboard browser OK: real early MAIN guard, personal grid/drag/keyboard/rows, edge/corner resize, snapping, cancellation and capture loss, iframe identity and drafts, zero API, persistence, account/dashboard isolation, conflict, new/missing gadgets, unsupported DOM, responsive view and restoration.');
  }finally{await context.close();}
