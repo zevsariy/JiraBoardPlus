@@ -25,14 +25,15 @@ globalThis.JbpReportsMount=function(document,options={}){
       const nav = node('a', q.name); nav.href = `#${q.id}`; $('index').append(nav);
       const head = node('div', null, 'report-head'), title = node('div'); title.append(node('h2', q.name));
       title.append(node('p', `Последний успех: ${date(result?.finishedAt)} · ${q.enabled ? `Каждые ${q.minutes} мин. · Следующий: ${date(q.nextRun)}` : 'Расписание выключено'}`, 'meta'));
-      if (result) title.append(node('p', `Пользователь: ${result.account} · Сравнение с: ${date(result.previousAt)}`, 'meta'));
+      if (result) title.append(node('p', `Пользователь: ${result.account || '—'} · Сравнение с: ${date(result.previousAt)}`, 'meta'));
       if (job) title.append(node('p', `Выполняется… загружено ${job.rows.length}${job.total == null ? '' : ` из ${job.total}`}`, 'meta'));
       const actions = node('div', null, 'actions');
       const run = button('Запустить', async () => { state = await send('run', { id: q.id }); render(); }); run.disabled = !!job;
       actions.append(run, button('Настроить', () => edit(q)), button('Удалить', async () => { if (confirm(`Удалить «${q.name}» и его сохранённые результаты?`)) { state = await send('delete', { id: q.id }); render(); } }));
       head.append(title, actions); section.append(head);
       if (q.lastError) section.append(node('p', `${date(q.lastAttempt)}: ${q.lastError} Показан последний успешный результат.`, 'error'));
-      const jql = node('details'), summary = node('summary', 'Показать JQL'); jql.append(summary, node('pre', q.jql)); section.append(jql);
+      const jql = node('details'), summary = node('summary', 'Показать JQL'); jql.ontoggle = () => { summary.textContent = jql.open ? 'Скрыть JQL' : 'Показать JQL'; };
+      jql.append(summary, node('pre', q.jql)); section.append(jql);
       if (!result) section.append(node('p', job ? 'Ожидаем первую полную выдачу…' : 'Результатов пока нет. Нажмите «Запустить» или дождитесь расписания.', 'no-results'));
       else {
         const d = result.delta, stats = node('div', null, 'stats'); stats.append(node('span', `Всего: ${result.rows.length}`, 'badge'));
