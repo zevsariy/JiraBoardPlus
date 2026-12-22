@@ -14,6 +14,37 @@ const {chromium}=require('playwright'),path=require('node:path'),assert=require(
  await page.getByLabel('Шаблон задачи',{exact:true}).waitFor();
  assert.deepEqual(await page.evaluate(()=>[...new FormData(document.querySelector('form'))]),await page.evaluate(()=>beforeMount));
  assert.deepEqual(await page.evaluate(()=>dirtyEvents),[],'Mounting JBP should not mark the Jira form dirty');
+ // A visual Create form has no visible textarea helper. Restore through Summary.
+ await page.addScriptTag({path:path.join(__dirname,'../src/composer-fields-bridge.js')});
+ await page.evaluate(()=>{
+  const n=document.querySelector('[name=description]');n.hidden=true;n.id='description';
+  n.parentNode.className='wiki-edit-content';
+  n.insertAdjacentHTML('afterend','<div class="rte-container"><iframe class="tox-edit-area__iframe" id="mce_10_ifr"></iframe></div>');
+  const frame=document.querySelector('iframe'),body=frame.contentDocument.body;
+  const editor={getElement:()=>frame,getBody:()=>body,undoManager:{transact:fn=>fn()},setContent:s=>body.innerHTML=s,getContent:()=>body.innerHTML};
+  window.tinymce={get:id=>id==='mce_10'?editor:null};
+ });
+ store.templates.push({...store.templates[0],id:'visual',summary:'',description:'*Check*',name:'Visual'});
+ const action=name=>page.getByRole('button',{name,exact:true}).click();
+ await action('Управлять шаблонами');
+ await page.getByLabel('Шаблон',{exact:true}).selectOption('visual');
+ await action('Предпросмотр шаблона');
+ assert.match(await page.getByLabel('Предпросмотр подстановки').inputValue(),/^Поля формы/);
+ await action('Применить к форме');
+ await action('Отменить заполнение');
+ assert.equal(store.drafts.length,1);
+ const copy=store.drafts[0];assert.equal(copy.text,'*Check*');
+ store.drafts.push({...copy,id:'wrong',context:'Новая задача / 1 / 3'});
+ store.templates.pop();
+ await page.getByRole('button',{name:'Черновики',exact:true}).click();
+ const saved=page.getByLabel('Сохранённые копии'),restore=page.getByRole('button',{name:'Восстановить в поле'});
+ await saved.selectOption('wrong');assert.ok(await restore.isDisabled());
+ await saved.selectOption(copy.id);assert.ok(await restore.isEnabled());await restore.click();
+ await page.frameLocator('iframe').getByText('Check').waitFor({timeout:2000});
+ assert.equal(await page.locator('[name=summary]').inputValue(),'');
+ await page.getByRole('button',{name:'Закрыть',exact:true}).click();
+ await page.evaluate(()=>{document.querySelector('.rte-container').remove();document.querySelector('[name=description]').hidden=false;});
+ store.drafts=[];
  const open=()=>page.getByRole('button',{name:'Управлять шаблонами',exact:true}).click();await open();const panel=page.getByRole('region',{name:'Шаблоны задач',exact:true});await panel.waitFor();
  assert.ok(await panel.evaluate(n=>!!n.getRootNode().querySelector('style[data-jbp-surface]')));
  assert.equal(await page.locator('dialog').count(),0,'Templates are inside native Jira form, not a separate modal');assert.equal(await page.locator('form [data-jbp-composer-dialog]').count(),1);assert.equal(await panel.getByLabel('Название шаблона',{exact:true}).isVisible(),false,'Editing is collapsed');

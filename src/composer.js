@@ -127,10 +127,44 @@
    const preview=input(drafts,'Текст черновика','','textarea');preview.readOnly=true;
    const original=input(drafts,'Текст до редактирования','','textarea');original.readOnly=true;
    const warning=node('p','',drafts);let chosen;
-   select.onchange=()=>{chosen=data.drafts.find(d=>d.id===select.value);preview.value=chosen?.text||'';original.value=chosen?.original||'';preview.parentElement.hidden=original.parentElement.hidden=!chosen;warning.textContent=chosen&&target?(chosen.context!==context(target)||chosen.field!==field(target)?'Это другое поле или задача. Скопируйте текст вручную.':target.value!==chosen.original?'Текущий текст отличается от исходного. Перед заменой будет сохранена отдельная копия.':'Можно восстановить в открытое поле.'):'Откройте библиотеку рядом с полем для восстановления или скопируйте текст.';};
-   const restoreDraft=button(drafts,'Восстановить в поле',()=>action(async()=>{check(target);if(!chosen||chosen.context!==context(target)||chosen.field!==field(target))throw Error('Выберите черновик этого поля и задачи.');const before=target.value,value=chosen.text;await preserve(target);check(target);if(target.value!==before)throw Error('Поле изменилось. Повторите восстановление.');assign(target,value);status.textContent='Восстановлено в редактор. Отправка в Jira не выполнялась.';}));
+   function descriptionPlan(d){
+    if(!d||!d.text.trim()||d.field!=='description'||!targetForm||!usable(target)||field(target)!=='summary'||
+       target.closest('form')!==targetForm||d.context!==targetContext||context(target)!==targetContext||
+       targetContext.startsWith('Редактор /')||targetContext.includes('?'))return null;
+    return JbpComposerFields.plan(targetForm,[{field:'description',kind:'text',values:[d.text]}]);
+   }
+   let descriptionReady=false;
+   select.onchange=()=>{
+    chosen=data.drafts.find(d=>d.id===select.value);preview.value=chosen?.text||'';original.value=chosen?.original||'';
+    preview.parentElement.hidden=original.parentElement.hidden=!chosen;
+    descriptionReady=false;
+    try{
+     const item=descriptionPlan(chosen)?.[0];
+     if(item){
+      descriptionReady=true;
+      warning.textContent='Восстановится только описание текущей задачи. '+((item.rich?JbpComposerFields.richHasContent(item.before[0]):item.before.some(Boolean))?'Перед заменой сохраним копию текущего описания.':'');
+      return;
+     }
+    }catch(e){warning.textContent=e.message;return;}
+    warning.textContent=chosen&&target?(chosen.context!==context(target)||chosen.field!==field(target)?'Это другое поле или задача. Скопируйте текст вручную.':target.value!==chosen.original?'Текущий текст отличается от исходного. Перед заменой будет сохранена отдельная копия.':'Можно восстановить в открытое поле.'):'Выберите копию для просмотра и восстановления.';
+   };
+   const restoreDraft=button(drafts,'Восстановить в поле',()=>action(async()=>{
+    check(target);
+    if(descriptionReady){
+     const copy=chosen,plan=descriptionPlan(copy),item=plan?.[0];
+     if(!item)throw Error('Форма изменилась. Выберите черновик повторно.');
+     const previous=item.backup?item.backup():item.before[0];
+     if(previous.trim())await preserve(item.nodes[0],previous);
+     check(target);
+     if(copy!==chosen||target.closest('form')!==targetForm)throw Error('Форма или черновик изменились.');
+     JbpComposerFields.validate(targetForm,plan);
+     JbpComposerFields.apply(targetForm,plan);
+     status.textContent='Описание восстановлено. Остальные поля не изменены.';
+     return;
+    }
+    if(!chosen||chosen.context!==context(target)||chosen.field!==field(target))throw Error('Выберите черновик этого поля и задачи.');const before=target.value,value=chosen.text;await preserve(target);check(target);if(target.value!==before)throw Error('Поле изменилось. Повторите восстановление.');assign(target,value);status.textContent='Восстановлено в редактор. Отправка в Jira не выполнялась.';}));
    const deleteDraft=button(drafts,'Удалить выбранный черновик',()=>action(async()=>{if(!chosen)return;await rpc({op:'draftDelete',id:chosen.id,revision:chosen.revision});await render();status.textContent='Черновик удалён.';}));
-   const updateDraftActions=()=>{restoreDraft.disabled=!chosen||!usable(target)||chosen.context!==context(target)||chosen.field!==field(target);deleteDraft.disabled=!chosen;};select.addEventListener('change',updateDraftActions);select.onchange();updateDraftActions();
+   const updateDraftActions=()=>{restoreDraft.disabled=!descriptionReady&&(!chosen||!usable(target)||chosen.context!==context(target)||chosen.field!==field(target));deleteDraft.disabled=!chosen;};select.addEventListener('change',updateDraftActions);select.onchange();updateDraftActions();
    const templates=node('section',undefined,body);templates.dataset.composerSection='templates';templates.id='composer-panel-templates';templates.setAttribute('role','tabpanel');templates.setAttribute('aria-labelledby','composer-tab-templates');if(!inline)node('h3','Личные шаблоны задач и комментариев',templates);
    const pick=input(templates,'Шаблон','','select');node('option',inline?'Выберите шаблон…':'Новый шаблон',pick).value='';
    const formContext=()=>formContextFor(target);
@@ -159,7 +193,8 @@
    const starter=input(editor,'Готовая заготовка','','select');for(const kind of ['Task','Bug','Epic'])node('option',kind,starter).value=kind;
    button(editor,'Загрузить заготовку в новый шаблон',()=>{const t=JbpComposer.preset(starter.value);template=undefined;pick.value='';name.value=t.name;project.value=t.project;issueType.value=t.issueType;criteria.value=t.criteria;summary.value=t.summary;description.value=t.description;comment.value=t.comment;bindings=[];renderBindings();params=Object.create(null);builderUI.set(t.builder);updateVariables();status.textContent='Заготовка открыта. Сохраните её как личный шаблон; существующие записи не изменены.';});
    node('p','Переменные: {{Цель}}, {{Результат}}. В конструкторе обязательность проверяется только для включённых разделов. ✓ отмечает подходящие шаблоны. Для применения проверьте предпросмотр.',editor);
-   const previewAction=button(templates,'Предпросмотр шаблона',()=>action(async()=>{if(!JbpComposer.matches({project:project.value.trim(),issueType:issueType.value.trim()},formContext()))throw Error('Проект или тип формы не соответствует шаблону.');const value=JbpComposer.expand(current(),Object.fromEntries(Object.entries(params).map(([k,v])=>[k,v.type==='checkbox'?v.checked:v.value])));const entries=[...(value.summary?[{field:'summary',kind:'text',values:[value.summary]}]:[]),...(value.description?[{field:'description',kind:'text',values:[value.description]}]:[]),...(value.bindings||[])];const plan=globalThis.JbpComposerFields&&form&&inline?JbpComposerFields.plan(form,entries):null;prepared={signature:signature(),value,plan,context:target&&context(target)};templatePreview.parentElement.hidden=false;templatePreview.value='Заголовок: '+value.summary+'\n\nОписание:\n'+value.description+'\n\nКомментарий:\n'+value.comment+(plan?'\n\nПоля формы (было → станет):\n'+plan.map(p=>p.label+': '+((p.rich?JbpComposerFields.richText(p.before[0]):p.before.join(', '))||'пусто')+' → '+((p.rich?JbpComposerFields.richText(p.after[0]):p.after.join(', '))||'пусто')).join('\n'):'');templatePreview.focus({preventScroll:true});templatePreview.scrollIntoView({block:'start'});}));
+   const previewAction=button(templates,'Предпросмотр шаблона',()=>action(async()=>{if(!JbpComposer.matches({project:project.value.trim(),issueType:issueType.value.trim()},formContext()))throw Error('Проект или тип формы не соответствует шаблону.');const value=JbpComposer.expand(current(),Object.fromEntries(Object.entries(params).map(([k,v])=>[k,v.type==='checkbox'?v.checked:v.value])));const entries=[...(value.summary?[{field:'summary',kind:'text',values:[value.summary]}]:[]),...(value.description?[{field:'description',kind:'text',values:[value.description]}]:[]),...(value.bindings||[])];const plan=globalThis.JbpComposerFields&&form&&inline?JbpComposerFields.plan(form,entries):null;prepared={signature:signature(),value,plan,context:target&&context(target)};templatePreview.parentElement.hidden=false;templatePreview.value=((plan?.length&&!value.comment)?'':'Заголовок: '+value.summary+'\n\nОписание:\n'+value.description+'\n\nКомментарий:\n'+value.comment)+(plan?'\n\nПоля формы (было → станет):\n'+plan.map(p=>p.label+': '+((p.rich?JbpComposerFields.richText(p.before[0]):p.before.join(', '))||'пусто')+' → '+((p.rich?JbpComposerFields.richText(p.after[0]):p.after.join(', '))||'пусто')).join('\n'):'');templatePreview.value=templatePreview.value.trimStart();
+    templatePreview.focus({preventScroll:true});templatePreview.scrollIntoView({block:'start'});}));
    const resolved=()=>{if(!prepared||prepared.signature!==signature())throw Error('Обновите предпросмотр шаблона перед применением.');return prepared.value;};
    for(const el of [summary,description,comment])el.addEventListener('input',updateVariables);
    pick.onchange=()=>{template=data.templates.find(t=>t.id===pick.value);if(deleteTemplate)deleteTemplate.disabled=!template;name.value=template?.name||'';summary.value=template?.summary||'';description.value=template?.description||'';comment.value=template?.comment||'';bindings=structuredClone(template?.bindings||[]);renderBindings();project.value=template?.project||'';issueType.value=template?.issueType||'';criteria.value=template?.criteria||'';params=Object.create(null);builderUI.set(template?.builder);updateVariables();};variableInputs();renderBindings();if(selected){pick.value=selected;if(pick.value)pick.onchange();selected='';}
@@ -172,8 +207,13 @@
     const value=resolved(),plan=prepared.plan||JbpComposerFields.plan(form,[...(value.summary?[{field:'summary',kind:'text',values:[value.summary]}]:[]),...(value.description?[{field:'description',kind:'text',values:[value.description]}]:[]),...(value.bindings||[])]);if(!plan||!plan.length)throw Error('В шаблоне нет полей для заполнения.');
     if(!replace.checked&&plan.some(p=>(p.rich?JbpComposerFields.richHasContent(p.before[0]):p.before.some(Boolean))&&JSON.stringify(p.before)!==JSON.stringify(p.after)))throw Error('В форме есть заполненные поля. Проверьте предпросмотр и включите «Заменить заполненные поля».');
     const same=()=>{if(account()!==owner||!usable(target)||target.closest('form')!==form||context(target)!==prepared.context)throw Error('Форма или пользователь изменились.');resolved();JbpComposerFields.validate(form,plan);};same();
-    for(const p of plan)if(['summary','description'].includes(p.field)){await preserve(p.nodes[0],p.backup?p.backup():p.nodes[0].value);same();}
-    same();JbpComposerFields.apply(form,plan);undoContext=context(target);undoPlan=plan.map(p=>({...p,before:p.read(),after:p.before}));undo.hidden=false;prepared=null;status.textContent='Шаблон вставлен в форму. Проверьте поля и сохраните штатной кнопкой Jira.';
+    for(const p of plan)if(['summary','description'].includes(p.field)){const previous=p.backup?p.backup():p.nodes[0].value;if(!p.rich||previous.trim())await preserve(p.nodes[0],previous);same();}
+    same();JbpComposerFields.apply(form,plan);undoContext=context(target);undoPlan=plan.map(p=>({...p,before:p.read(),after:p.before}));undo.hidden=false;prepared=null;
+    for(const p of plan)if(p.rich&&p.field==='description'){
+     const text=p.backup();
+     if(text.trim())try{await preserve(p.nodes[0],text);}catch(e){throw Error('Форма заполнена, но черновик описания не сохранён. '+e.message);}
+    }
+    status.textContent='Шаблон вставлен в форму. Проверьте поля и сохраните штатной кнопкой Jira.';
    }));fillAction.className='primary';fillAction.disabled=!form;replaceLabel.hidden=!form;let undoPlan,undoContext;
    const undo=button(templates,'Отменить заполнение',()=>action(async()=>{if(account()!==owner||!usable(target)||context(target)!==undoContext)throw Error('Форма или пользователь изменились.');JbpComposerFields.apply(form,undoPlan);undoPlan=null;undo.hidden=true;prepared=null;status.textContent='Предыдущие значения полей восстановлены.';}));undo.hidden=true;
    showSection(activeSection);
