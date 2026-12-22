@@ -95,7 +95,7 @@ globalThis.JbpBoard ??= (() => {
     if(isDone(f.status,prefs))return tags;
     const updated = Date.parse(f.updated);
     let idle=now-updated;if(prefs.workCalendarEnabled&&Number.isFinite(updated)){try{idle=JbpWorkCalendar.clock(JbpWorkCalendar.fromPrefs(prefs),updated,now)(updated,now)*3600000;}catch{idle=NaN;}}
-    if (Number.isFinite(updated) && idle >= staleDays * 86400000) tags.push({ type:'stale', text: `Без обновл. ${duration(idle)}`, title: 'С момента обновления задачи в Jira; это не время последнего перехода статуса. '+JbpWorkCalendar.describe(JbpWorkCalendar.fromPrefs(prefs)) });
+    if (Number.isFinite(updated) && idle >= staleDays * 86400000) tags.push({ type:'stale', text: `Без обновл. ${duration(idle)}`, title: JbpWorkCalendar.describe(JbpWorkCalendar.fromPrefs(prefs))+'\nПоследнее обновление задачи в Jira — ', stamp:updated });
     if(Object.hasOwn(f,'assignee') && (!f.assignee || ![f.assignee.key,f.assignee.name,f.assignee.accountId,f.assignee.id].some(v=>v!=null && String(v).trim() && String(v)!=='-1')))tags.push({type:'unassigned',text:'Нет исполнителя',title:'Задача не назначена.'});
     const field=prefs.dueDateField||'duedate', raw=f[field];
     // Compare calendar dates, not elapsed 24-hour periods (DST-safe).

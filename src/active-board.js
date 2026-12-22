@@ -10,7 +10,15 @@
   let boardConfiguration,boardAccount=document.querySelector('meta[name="ajs-remote-user"]')?.content||'';
   let tooltip,tooltipAnchor,hideTimer,restoringTooltipFocus=false,controlRules=[],riskCache;
   function hideTooltip(){clearTimeout(hideTimer);tooltip?.remove();tooltip=null;tooltipAnchor?.setAttribute('aria-expanded','false');tooltipAnchor=null;}
-  function scheduleHide(){clearTimeout(hideTimer);hideTimer=setTimeout(()=>{if(document.activeElement!==tooltip)hideTooltip();},220);}
+  function scheduleHide(event){
+    // Leaving the old badge must not dismiss a newer hover or keyboard focus.
+    if(!tooltip||event.currentTarget!==tooltipAnchor&&event.currentTarget!==tooltip)return;
+    const pending=tooltip;
+    clearTimeout(hideTimer);
+    hideTimer=setTimeout(()=>{
+      if(tooltip===pending&&document.activeElement!==pending&&!pending.matches(':hover')&&!tooltipAnchor?.matches(':hover,:focus-visible'))hideTooltip();
+    },220);
+  }
   function linkText(container,text){
     const pattern=/https?:\/\/[^\s<>]+|\b[A-Z][A-Z0-9_]*-\d+\b/g;let at=0;
     for(const match of String(text).matchAll(pattern)){
@@ -26,9 +34,20 @@
     root.querySelector('h3').textContent=title;linkText(root.querySelector('p'),description);
     for(const item of items){const tr=document.createElement('tr');if(item.current)tr.className='current';for(const value of [item.name,B.formatHours(item.hours,prefs.timeUnit)]){const td=document.createElement('td');td.textContent=value;tr.append(td);}root.querySelector('tbody').append(tr);}
     tooltip.addEventListener('focusin',()=>clearTimeout(hideTimer));tooltip.addEventListener('focusout',scheduleHide);tooltip.addEventListener('pointerenter',()=>clearTimeout(hideTimer));tooltip.addEventListener('pointerleave',scheduleHide);document.body.append(tooltip);
-    const rect=anchor.getBoundingClientRect(),height=tooltip.offsetHeight;tooltip.style.left=`${Math.max(8,Math.min(rect.left,innerWidth-tooltip.offsetWidth-8))}px`;tooltip.style.top=`${Math.max(8,rect.bottom+height+8<=innerHeight?rect.bottom+6:rect.top-height-6)}px`;
+    positionTooltip();
   }
-  addEventListener('keydown',e=>{if(e.key==='Escape'&&tooltip){e.stopPropagation();e.preventDefault();const anchor=tooltipAnchor,returnFocus=document.activeElement===tooltip;hideTooltip();if(returnFocus&&anchor?.isConnected){restoringTooltipFocus=true;try{anchor.focus();}finally{restoringTooltipFocus=false;}}}},true);addEventListener('resize',hideTooltip);addEventListener('scroll',e=>{if(tooltip&&!e.composedPath().includes(tooltip))hideTooltip();},true);
+  function positionTooltip(){
+    if(!tooltip)return;
+    const rect=tooltipAnchor.getBoundingClientRect();
+    if(!tooltipAnchor.isConnected||!rect.width||rect.bottom<=0||rect.top>=innerHeight||rect.right<=0||rect.left>=innerWidth)return hideTooltip();
+    const height=tooltip.offsetHeight;tooltip.style.left=`${Math.max(8,Math.min(rect.left,innerWidth-tooltip.offsetWidth-8))}px`;tooltip.style.top=`${Math.max(8,rect.bottom+height+8<=innerHeight?rect.bottom+6:rect.top-height-6)}px`;
+  }
+  addEventListener('keydown',e=>{if(e.key==='Escape'&&tooltip){e.stopPropagation();e.preventDefault();const anchor=tooltipAnchor,returnFocus=document.activeElement===tooltip;hideTooltip();if(returnFocus&&anchor?.isConnected){restoringTooltipFocus=true;try{anchor.focus();}finally{restoringTooltipFocus=false;}}}},true);addEventListener('resize',positionTooltip);addEventListener('scroll',e=>{if(!tooltip||e.composedPath().includes(tooltip))return;
+    const host=tooltipAnchor?.getRootNode().host;
+    if(e.target===window||e.target===document||e.target.contains?.(host||tooltipAnchor)){
+      if(tooltipAnchor.matches(':hover,:focus')||document.activeElement===tooltip)positionTooltip();
+      else hideTooltip();
+    }},true);
   function route(){const u=new URL(location.href),id=u.searchParams.get('rapidView');return u.pathname.endsWith('/secure/RapidBoard.jspa')&&/^\d+$/.test(id||'')&&['work','detail','planning','planning.nodetail',null].includes(u.searchParams.get('view'))?id:null;}
   function planning(){return ['planning','planning.nodetail'].includes(new URL(location.href).searchParams.get('view'));}
   function cardPool(){return planning()?document.querySelector('#ghx-plan, #ghx-backlog'):document.querySelector('#ghx-pool');}
