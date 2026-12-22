@@ -63,6 +63,10 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
   await height.fill('119');await control(1).getByRole('combobox').selectOption('12');await panel.getByRole('button',{name:'Сохранить',exact:true}).click();assert.equal(await height.evaluate(n=>n.validity.valid),false);await control(1).getByRole('button',{name:'Авто-высота',exact:true}).click();assert.ok(await body.evaluate(n=>n.getBoundingClientRect().height<420));
   await page.locator('#gadget-1-renderbox iframe').evaluate(n=>{n.style.height='800px';});await height.fill('300');await height.press('Tab');assert.equal(await body.evaluate(n=>n.clientHeight),300);assert.ok(await body.evaluate(n=>n.scrollHeight>=800));await body.evaluate(n=>n.scrollTop=400);assert.ok(await body.evaluate(n=>n.scrollTop>0));assert.equal(await page.locator('#gadget-1-renderbox iframe').evaluate(n=>n.style.height),'800px');
   await height.fill('420');await height.press('Tab');
+  // The settings popover can legitimately overlay Refresh depending on font metrics.
+  // Leave the editor before exercising the underlying Jira button.
+  await pop.getByRole('spinbutton').press('Escape');
+  await pop.waitFor({state:'hidden',timeout:2000});
   // Native capture handlers must never receive plugin-controlled drag/keyboard gestures.
   await page.locator('#gadget-1-renderbox h2').dispatchEvent('mousedown',{bubbles:true,cancelable:true});await page.locator('#gadget-1-renderbox h2').dispatchEvent('keydown',{key:' ',bubbles:true,cancelable:true});await page.locator('#gadget-1-renderbox .maximize').dispatchEvent('click',{bubbles:true,cancelable:true});await page.locator('#gadget-1-renderbox .refresh').click();
   assert.deepEqual(await page.evaluate(()=>[nativeDrags,nativeKeys,maximizeClicks,refreshClicks]),[1,0,0,1]); // only the real refresh button's mousedown passes through
