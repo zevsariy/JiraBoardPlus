@@ -28,7 +28,10 @@
     return C.profile(reply.data);
   }
   function restoreCards() { document.querySelectorAll('[data-jbp-view-hidden]').forEach(n => n.removeAttribute('data-jbp-view-hidden')); }
-  function close() { if (!modal) return; const m = modal; modal = null; m.dialog.close(); m.host.remove(); if (m.opener?.isConnected) m.opener.focus(); }
+  function close() { if (!modal) return; const m = modal; modal = null; m.dialog.close(); m.host.remove();
+    if (m.opener?.isConnected && m.opener.getClientRects().length) m.opener.focus({preventScroll:true});
+    else globalThis.JbpCompactPanel?.focus();
+  }
   function cleanup() { clearTimeout(warmTimer);warming=null;contextGeneration++;compact?.clear();restoreCards(); document.querySelectorAll('[data-jbp-context]').forEach(n=>n.remove()); host?.remove(); host=root=null; close(); records=[]; }
   function dialog(title, opener) {
     close(); const h = el('div'); h.dataset.jbpWorkspaceDialog=''; const r = shadow(h), d = el('dialog');

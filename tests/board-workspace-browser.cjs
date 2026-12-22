@@ -50,7 +50,17 @@ require('../src/board-workspace-core.js');const C=JbpBoardWorkspaceCore;
  assert.equal(await p.locator('[data-jbp-view-hidden]').count(),1,'Saving uses visible filter values even without Apply');
  await p.getByRole('button',{name:'Почему задачи нет?',exact:true}).click();await p.getByLabel('Ключ задачи',{exact:true}).fill('D-2');await p.getByRole('button',{name:'Объяснить',exact:true}).click();await p.getByText(/Карточка скрыта личным представлением JBP/).waitFor();
  await p.getByLabel('Ключ задачи',{exact:true}).fill('D-3');await p.getByRole('button',{name:'Объяснить',exact:true}).click();await p.getByText(/скрыта самой Jira/).waitFor();
- await p.getByLabel('Ключ задачи',{exact:true}).fill('D-99');await p.getByRole('button',{name:'Объяснить',exact:true}).click();await p.getByText(/не доказывает/).waitFor();assert.equal(await p.getByRole('link',{name:'Открыть задачу в Jira'}).getAttribute('href'),'/jira/browse/D-99');await p.keyboard.press('Escape');
+ await p.getByLabel('Ключ задачи',{exact:true}).fill('D-99');await p.getByRole('button',{name:'Объяснить',exact:true}).click();await p.getByText(/не доказывает/).waitFor();assert.equal(await p.getByRole('link',{name:'Открыть задачу в Jira'}).getAttribute('href'),'/jira/browse/D-99');const opener=p.getByRole('button',{name:'Почему задачи нет?',exact:true});
+ await opener.evaluate(el=>{
+   const hub=document.body.appendChild(document.createElement('button'));
+   hub.id='test-hub';
+   window.JbpCompactPanel={focus:()=>hub.focus()};
+   el.hidden=true;
+ });
+ await p.keyboard.press('Escape');
+ await p.locator('[data-jbp-workspace-dialog]').waitFor({state:'detached'});
+ assert.equal(await p.evaluate(()=>document.activeElement.id),'test-hub');
+ await p.evaluate(()=>{delete window.JbpCompactPanel;document.querySelector('#test-hub').remove();});
  await p.getByRole('button',{name:'Контекст карточек',exact:true}).click();await p.getByLabel('Показывать кнопку «Контекст» на карточках').check();await p.getByRole('button',{name:'Выше: Срок',exact:true}).click();await p.getByRole('button',{name:'Сохранить контекст',exact:true}).click();await p.getByRole('button',{name:'Контекст D-1',exact:true}).waitFor();
  await p.getByRole('button',{name:'Контекст D-1',exact:true}).click();await p.getByText('2026-11-01',{exact:true}).waitFor();assert.equal(await p.locator('[data-jbp-workspace-dialog] img').count(),0);await p.keyboard.press('Escape');assert.equal(await p.getByRole('button',{name:'Контекст D-1',exact:true}).evaluate(n=>n===n.getRootNode().activeElement),true);
  await p.evaluate(id=>JbpBoardWorkspace.activateView(id),stored.get('alice:7').views[0].id);assert.equal(await p.evaluate(()=>JbpBoardWorkspace.navigationState().active),stored.get('alice:7').views[0].id);assert.ok((await p.evaluate(()=>JbpBoardWorkspace.navigationData())).some(r=>r.key==='D-1'));

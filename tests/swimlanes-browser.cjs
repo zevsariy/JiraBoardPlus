@@ -57,6 +57,10 @@ const assert=require('node:assert/strict');
   await page.goto('https://jira.example/secure/RapidView.jspa?rapidView=4&tab=swimlanes');
   for(const name of ['jira-ui','swimlanes-core','swimlanes'])await page.addScriptTag({path:'src/'+name+'.js'});
   const rules=page.getByText('Настроить правила',{exact:true});
+  // Host shortcuts can suppress the native dialog cancel action.
+  await page.evaluate(()=>document.addEventListener('keydown',e=>{
+    if(e.key==='Escape')e.preventDefault();
+  }));
   await rules.click();
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('dialog').isVisible(),false);
@@ -122,6 +126,7 @@ const assert=require('node:assert/strict');
   await fits('.jbp-body');
   await capture('timer','dialog');
   await page.keyboard.press('Escape');
+  assert.equal(await page.locator('dialog').isVisible(),false);
   assert.equal(count,3);
   assert.equal(await page.locator('tr[data-id]').count(),1);
   empty=true;

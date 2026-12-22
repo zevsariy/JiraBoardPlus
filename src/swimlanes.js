@@ -207,6 +207,10 @@
     let origin;
     bar.addEventListener('click',event=>{origin=event.target.closest('button') || origin;},true);
     panel.addEventListener('close',()=>{if(!busy && !panel.open)origin?.focus();});
+    // Keep Jira shortcuts from cancelling the browser's native Escape handling.
+    panel.addEventListener('keydown',event=>{
+      if(event.key==='Escape')event.stopPropagation();
+    });
     panel.oncancel=event=>{if(busy)event.preventDefault();};
     cancel.onclick=()=>panel.close();
     rulesBtn.onclick=()=>{restoreRules();page('rules','Правила группировки');};
