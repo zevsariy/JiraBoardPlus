@@ -5,7 +5,8 @@ test('compact board defaults migrate in memory and validate bounded stable colum
  const old=C.empty();delete old.compact;const original=JSON.stringify(old);
  assert.deepEqual(C.profile(old).compact,{enabled:false,collapsed:[]});assert.equal(JSON.stringify(old),original);
  const compact={enabled:true,collapsed:['column:100','column:200']};assert.deepEqual(C.profile({...old,compact}).compact,compact);
- for(const invalid of [{enabled:1,collapsed:[]},{enabled:true,collapsed:['column:1','column:1']},{enabled:true,collapsed:['.ghx-issue']},{enabled:true,collapsed:Array.from({length:101},(_,i)=>'column:'+i)}])assert.throws(()=>C.profile({...old,compact:invalid}));
+ assert.deepEqual(C.profile({...old,compact:{...compact,backlogEnabled:true}}).compact,{...compact,backlogEnabled:true});
+ for(const invalid of [{...compact,backlogEnabled:'false'},{enabled:1,collapsed:[]},{enabled:true,collapsed:['column:1','column:1']},{enabled:true,collapsed:['.ghx-issue']},{enabled:true,collapsed:Array.from({length:101},(_,i)=>'column:'+i)}])assert.throws(()=>C.profile({...old,compact:invalid}));
  assert.ok(C.diagnose('D-1',[{key:'D-1',nativeVisible:true,compactHidden:true}],{}).some(s=>s.includes('свёрнутой колонкой JBP')));
 });
 test('personal filters preserve unknown data and explain actual exclusions',()=>{

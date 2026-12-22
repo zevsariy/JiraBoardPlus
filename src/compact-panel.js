@@ -46,7 +46,8 @@ globalThis.JbpCompactPanel ??= (() => {
     else if(hub.host.parentNode!==document.body)document.body.prepend(hub.host);
     const panels=[...boardPanels.values()].sort((a,b)=>a.order-b.order),signature=panels.map(p=>p.id).join('|')+';'+[...toolbars].map(h=>h.dataset.jbpToolId).join('|');
     if(signature===hub.signature)return;hub.signature=signature;hub.list.replaceChildren();
-    for(const panel of panels){const button=document.createElement('button');button.type='button';button.textContent=panel.title;button.setAttribute('aria-label',panel.title);const hint={'Личная доска':'Вид, колонки и фильтры только для вас','Данные карточек':'Сводка и ручное обновление данных карточек','Обновление Jira':'Текущий режим и проверка обновлений Jira','ИИ для задачи':'Проверить или улучшить описание'}[panel.title];if(hint){const detail=document.createElement('small');detail.textContent=hint;button.append(detail);}button.addEventListener('click',()=>{hub.body.hidePopover();panel.body.showPopover();panel.position();panel.body.querySelector('button:not(:disabled),input:not(:disabled),select:not(:disabled)')?.focus({preventScroll:true});});hub.list.append(button);}
+    for(const panel of panels)if(panel.quick)hub.list.append(panel.quick);
+    for(const panel of panels){const button=document.createElement('button');button.type='button';button.textContent=panel.title;button.setAttribute('aria-label',panel.title);const hint={'Личная доска':'Фильтры, представления и контекст карточек','Данные карточек':'Сводка и ручное обновление данных карточек','Обновление Jira':'Текущий режим и проверка обновлений Jira','ИИ для задачи':'Проверить или улучшить описание'}[panel.title];if(hint){const detail=document.createElement('small');detail.textContent=hint;button.append(detail);}button.addEventListener('click',()=>{hub.body.hidePopover();panel.body.showPopover();panel.position();panel.body.querySelector('button:not(:disabled),input:not(:disabled),select:not(:disabled)')?.focus({preventScroll:true});});hub.list.append(button);}
     const destination=host=>!host.dataset.jbpSection?0:globalThis.JbpNavigation?.externalSections.includes(host.dataset.jbpSection)?2:1;
     for(const host of [...toolbars].sort((a,b)=>destination(a)-destination(b))){
       const row=document.createElement('div');
@@ -115,7 +116,7 @@ globalThis.JbpCompactPanel ??= (() => {
     body.addEventListener('toggle',()=>{const open=body.matches(':popover-open');toggle.setAttribute('aria-expanded',String(open));if(open)position();});
     // Resizing the actual content keeps long editors within the viewport.
     new ResizeObserver(()=>{if(body.matches(':popover-open'))position();}).observe(body);
-    globalThis.JbpUI?.mount(root,true);const panel={body,toggle,position};if(options.board||options.hub)registerBoard(root,panel,title,!!options.hub);return panel;
+    globalThis.JbpUI?.mount(root,true);const panel={body,toggle,position,quick:options.quick};if(options.board||options.hub)registerBoard(root,panel,title,!!options.hub);return panel;
   }
   return {mount,registerToolbar,dismiss(){if(hub?.body.matches(':popover-open'))hub.body.hidePopover();},focus(){hub?.toggle.focus({preventScroll:true});}};
 })();

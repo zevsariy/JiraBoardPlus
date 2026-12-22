@@ -124,15 +124,26 @@
     if(root){root.querySelector('[data-reset]').disabled=!Object.values(filter).some(Boolean);text(root.querySelector('[data-applied]'),'Применено: '+(Object.entries(filter).filter(([,v])=>v).map(([k,v])=>(C.fields[k]||'Поиск')+': '+({__empty:'не заполнено',overdue:'просрочено (UTC)',none:'нет срока',set:'есть срок'}[v]||v)).join(' · ')||'все доступные карточки'));}
     updateOptions();
   }
+  let quick, densityHint;
+  const densityKey=()=>pool?.id==='ghx-pool'?'enabled':'backlogEnabled';
+  async function toggleDensity(){
+    const key=densityKey();
+    if(!pool?.isConnected || route()?.id!==board || !!route()?.planning!==(key==='backlogEnabled'))return;
+    if(await save({...state,compact:{...state.compact,[key]:!state.compact[key]}}))drawCards();
+  }
   function compactControls(columns) {
     if(!root)return;
     const toggle=root.querySelector('[data-compact-toggle]'),list=root.querySelector('[data-compact-columns]');
     if(!toggle||!list)return;
     const active=pool?.id==='ghx-pool'&&!!compact;
-    toggle.hidden=!active;list.hidden=!active||!state.compact.enabled;
-    toggle.setAttribute('aria-pressed',String(state.compact.enabled));
+    const enabled=!!state.compact[densityKey()];
+    toggle.hidden=!compact;list.hidden=!active||!state.compact.enabled;
+    toggle.setAttribute('aria-pressed',String(enabled));
+    quick.setAttribute('aria-pressed',String(enabled));
+    quick.disabled=loading||saving||!account;
+    if(!densityHint.dataset.error)text(densityHint,(active?'Активная доска':'Бэклог')+' · '+(enabled?'Включён':'Выключен'));
     toggle.disabled=loading||saving||!account;
-    text(toggle,state.compact.enabled?'Обычный вид':'Компактный список');
+    text(toggle,enabled?'Обычный вид':'Компактный список');
     const signature=JSON.stringify([columns.map(c=>[c.key,c.title,c.count]),state.compact.collapsed,loading,saving]);
     if(list.dataset.signature===signature)return;
     const focused=root.activeElement?.dataset.compactColumn;
@@ -215,7 +226,18 @@
     const views=el('select');views.dataset.views='';views.onchange=()=>{state={...state,active:views.value};root.querySelector('[data-update]').disabled=root.querySelector('[data-delete]').disabled=!views.value;const v=state.views.find(v=>v.id===views.value);filter=C.filters(v?.filters);inputs();drawCards();status('Представление применено в этой вкладке.');};bar.append(label('Представление',views));
     const resetButton=button('Сбросить фильтр',reset);resetButton.dataset.reset='';bar.append(resetButton);
     const diag=button('Почему задачи нет?',()=>diagnosis(diag)), setup=button('Контекст карточек',()=>configure(setup));bar.append(diag,setup);
-    const compactToggle=button('Компактный список',action(async()=>{if(await save({...state,compact:{...state.compact,enabled:!state.compact.enabled}}))drawCards();}));compactToggle.dataset.compactToggle='';bar.append(compactToggle);
+    quick=button('Компактный вид',async()=>{
+      const hint=densityHint;
+      delete hint.dataset.error;
+      try{await toggleDensity();}
+      catch(error){hint.dataset.error='';text(hint,error.message);}
+    });
+    quick.disabled=true;
+    quick.setAttribute('aria-label','Компактный вид');
+    densityHint=el('small','Загрузка…');
+    densityHint.setAttribute('role','status');
+    quick.append(densityHint);
+    const compactToggle=button('Компактный список',action(toggleDensity));compactToggle.dataset.compactToggle='';bar.append(compactToggle);
     const compactColumns=el('div');compactColumns.dataset.compactColumns='';compactColumns.className='actions';compactColumns.style.flexBasis='100%';bar.append(compactColumns);
     const count=el('span');count.className='count';count.setAttribute('role','status');bar.append(count);
     const details=el('details');details.append(el('summary','Фильтры и сохранение представления'));const form=el('div');form.className='filters';
@@ -269,7 +291,7 @@
     newView.className='actions new-view';
     newView.append(label('Название нового представления',name),create);
     details.append(form,hint,actions,newView);
-    bar.append(details);const applied=el('p');applied.className='hint';applied.dataset.applied='';const msg=el('p',message);msg.className='hint';msg.dataset.message='';msg.setAttribute('role','status');root.append(bar,applied,msg);globalThis.JbpCompactPanel?.mount(root,'Личная доска',{board:true});pool.before(host);viewOptions();inputs();
+    bar.append(details);const applied=el('p');applied.className='hint';applied.dataset.applied='';const msg=el('p',message);msg.className='hint';msg.dataset.message='';msg.setAttribute('role','status');root.append(bar,applied,msg);globalThis.JbpCompactPanel?.mount(root,'Личная доска',{board:true,quick:compact?quick:null});pool.before(host);viewOptions();inputs();
   }
   function refresh(){
     timer=null;const r=route(), user=currentAccount(), next=r?`${r.id}:${user}`:'';

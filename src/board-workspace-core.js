@@ -27,8 +27,8 @@ globalThis.JbpBoardWorkspaceCore = (() => {
     const context = value.context;
     if (!context || typeof context.enabled !== 'boolean' || !Array.isArray(context.fields) || !context.fields.length || context.fields.length > 8 || new Set(context.fields).size !== context.fields.length || context.fields.some(f => !Object.hasOwn(fields,f))) throw Error('Выберите от 1 до 8 различных полей контекста.');
     const compact = value.compact ?? {enabled:false,collapsed:[]};
-    if (!compact || typeof compact.enabled !== 'boolean' || !Array.isArray(compact.collapsed) || compact.collapsed.length > 100 || new Set(compact.collapsed).size !== compact.collapsed.length || compact.collapsed.some(id => typeof id !== 'string' || !/^column:[\w-]{1,100}$/.test(id))) throw Error('Некорректные настройки компактной доски.');
-    return {version:1,revision:value.revision,views,active:value.active,context:{enabled:context.enabled,fields:[...context.fields]},compact:{enabled:compact.enabled,collapsed:[...compact.collapsed]}};
+    if (!compact || (compact.backlogEnabled !== undefined && typeof compact.backlogEnabled !== 'boolean') || typeof compact.enabled !== 'boolean' || !Array.isArray(compact.collapsed) || compact.collapsed.length > 100 || new Set(compact.collapsed).size !== compact.collapsed.length || compact.collapsed.some(id => typeof id !== 'string' || !/^column:[\w-]{1,100}$/.test(id))) throw Error('Некорректные настройки компактной доски.');
+    return {version:1,revision:value.revision,views,active:value.active,context:{enabled:context.enabled,fields:[...context.fields]},compact:{enabled:compact.enabled,...(compact.backlogEnabled?{backlogEnabled:true}:{}),collapsed:[...compact.collapsed]}};
   }
   function storageKey(base, account, board) {
     if (typeof account !== 'string' || !account.trim() || account.length > 200 || !/^\d{1,15}$/.test(String(board))) throw Error('Не удалось определить пользователя или доску.');

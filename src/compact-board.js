@@ -6,6 +6,9 @@ globalThis.JbpCompactBoard = (() => {
     let held = false;
     const style = document.createElement('style');
     style.textContent = `
+      :is(#ghx-plan,#ghx-backlog)[data-jbp-compact] :is(.ghx-issue-compact,.ghx-issue)[data-issue-key]{margin-block:0!important;min-height:24px!important;padding-block:0!important}
+      :is(#ghx-plan,#ghx-backlog)[data-jbp-compact] :is(.ghx-issue-compact,.ghx-issue)[data-issue-key] .ghx-row{margin-block:1px!important}
+      :is(#ghx-plan,#ghx-backlog)[data-jbp-compact] .ghx-issue-compact .js-issue-context-menu-trigger{height:24px!important;padding-block:0!important}
       #ghx-pool[data-jbp-compact] .ghx-issue,
       #ghx-pool[data-jbp-compact] .ghx-issue-compact{box-sizing:border-box!important;height:auto!important;max-height:none!important;padding:4px 8px!important;margin-top:2px!important;margin-bottom:2px!important;min-height:54px!important}
       #ghx-pool[data-jbp-compact] :is(.ghx-issue-content,.ghx-issue-fields){height:auto!important;min-height:0!important;max-height:none!important;padding-top:0!important;padding-bottom:0!important;margin-top:0!important;margin-bottom:0!important}
@@ -51,7 +54,7 @@ globalThis.JbpCompactBoard = (() => {
     }
     function apply(pool, settings, records) {
       if (held) return [];
-      const active = pool?.id === 'ghx-pool' && settings?.enabled;
+      const active = pool?.id === 'ghx-pool' ? settings?.enabled : pool?.matches('#ghx-plan,#ghx-backlog') && settings?.backlogEnabled;
       document.querySelectorAll('[data-jbp-compact]').forEach(n=>{if(n!==pool||!active)n.removeAttribute('data-jbp-compact');});
       if (active) pool.setAttribute('data-jbp-compact','');
       const groups = scan(pool), byNode = new Map(records.map(r=>[r.card,r]));
