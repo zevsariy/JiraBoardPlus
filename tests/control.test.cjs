@@ -39,3 +39,12 @@ test('self transitions count only statuses from earlier events',()=>{
  const value=issue(1,{},[event('2026-11-02','status','Doing','Doing'),event('2026-11-03','status','Doing','Doing')]);
  assert.equal(C.analyze(snapshot([value]),config).rows[0].returns,1);
 });
+
+test('risk explanations preserve strict comparisons and skip missing links',()=>{
+ const rules=[{name:'Свежая',metric:'idleDays',op:'lt',value:1,color:'#ffa500'},
+ {name:'Нет блокеров',metric:'blockers',op:'lt',value:1,color:'#ffaa00'}];
+ const item=issue(1,{updated:'2026-11-26T12:15:00Z'});delete item.fields.issuelinks;
+ const row=C.analyze(snapshot([item]),{...config,rules}).rows[0];
+ assert.match(row.signals[0].reason,/ = 0\.99; порог < 1/);
+ assert.equal(row.signals.length,1);
+});

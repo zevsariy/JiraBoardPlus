@@ -13,6 +13,14 @@ globalThis.JbpControl = (() => {
   const names=v=>(Array.isArray(v)?v:[v]).filter(v=>v!=null).map(name).sort().join(', ');
   const done=(f,c)=>c.doneNames?.length?c.doneNames.includes(f.status?.name):f.status?.statusCategory?.key==='done';
   const isDoneName=(v,c)=>c.doneNames?.includes(v)===true;
+  function displayRiskValue(value,threshold){
+    // Never round an actual value across the boundary shown in the explanation.
+    for(let digits=1;digits<=4;digits++){
+      const rounded=Number(value.toFixed(digits));
+      if((rounded<threshold)===(value<threshold))return rounded;
+    }
+    return value;
+  }
   function rules(input=defaults){
     if(!Array.isArray(input)||input.length>30)throw Error('Допустимо до 30 правил.');
     return input.map(r=>{
@@ -102,7 +110,7 @@ globalThis.JbpControl = (() => {
     for(const cohort of cohorts.values())cohort.sort((a,b)=>a-b);
     const countAtMost=(values,limit)=>{let lo=0,hi=values.length;while(lo<hi){const mid=lo+Math.floor((hi-lo)/2);if(values[mid]<=limit)lo=mid+1;else hi=mid;}return lo;};
     for(const r of rows){const cohort=cohorts.get(`${r.type}\0${r.status}`)||[];r.cohortSize=cohort.length;if(r.ageDays!==null&&cohort.length>=5)r.percentile=100*countAtMost(cohort,r.ageDays)/cohort.length;
-      if(!r.done)for(const rule of selectedRules){const v=rule.metric==='blockers'?r.blockers.length:r[rule.metric];if(v!==null&&v!==undefined&&(rule.op==='gte'?v>=rule.value:v<rule.value))r.signals.push({...rule,actual:v,reason:`${rule.name}: ${metrics[rule.metric]} = ${Math.round(v*10)/10}; порог ${rule.op==='gte'?'≥':'<'} ${rule.value}`});}
+      if(!r.done)for(const rule of selectedRules){const v=rule.metric==='blockers'?(Array.isArray(byKey.get(r.key)?.fields?.issuelinks)?r.blockers.length:null):r[rule.metric];if(v!==null&&v!==undefined&&(rule.op==='gte'?v>=rule.value:v<rule.value))r.signals.push({...rule,actual:v,reason:`${rule.name}: ${metrics[rule.metric]} = ${displayRiskValue(v,rule.value)}; порог ${rule.op==='gte'?'≥':'<'} ${rule.value}`});}
     }
     const uniqueEdges=[...new Map(edges.map(e=>[`${e.from}>${e.to}`,e])).values()],dependencyProblems=[];
     const adjacency=new Map();for(const e of uniqueEdges){const a=adjacency.get(e.from)||[];a.push(e.to);adjacency.set(e.from,a);const aF=byKey.get(e.from)?.fields,bF=byKey.get(e.to)?.fields;

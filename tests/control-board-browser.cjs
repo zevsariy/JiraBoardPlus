@@ -1,8 +1,27 @@
 const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('node:assert/strict');
-(async()=>{const browser=await chromium.launch({channel:process.env.JBP_TEST_CHANNEL||'chromium',headless:true});try{const page=await browser.newPage();let requests=0;const errors=[];page.on('pageerror',e=>errors.push(e.message));
+(async()=>{const browser=await chromium.launch({channel:process.env.JBP_TEST_CHANNEL||'chromium',headless:true});try{fs.mkdirSync('test-output',{recursive:true});const page=await browser.newPage();let requests=0;const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>{const u=new URL(r.request().url());assert.equal(u.hostname,'jira.example.com');if(u.pathname.endsWith('.jspa'))return r.fulfill({contentType:'text/html',body:'<div id="ghx-pool"><div class="ghx-issue" data-issue-key="DEMO-1">Task</div></div>'});requests++;return r.fulfill({contentType:'application/json',body:JSON.stringify({key:'DEMO-1',fields:{created:'2026-11-01',updated:'2026-11-01',duedate:'2020-01-01',assignee:null,status:{name:'Doing',statusCategory:{key:'indeterminate'}},issuetype:{name:'Task'}}})});});
  await page.goto('https://jira.example.com/secure/RapidBoard.jspa?rapidView=1&view=work');await page.evaluate(()=>{const prefs={visuals:true,daily:false,scope:false,age:false,build:false,parentBoard:false,cardFieldsBoard:false,summary:false,nativeRefreshPauseHidden:false};globalThis.chrome={runtime:{sendMessage:async m=>({ok:true,data:m.type==='controlRulesGet'?[{name:'Просрочена',metric:'dueDays',op:'lt',value:0,color:'#ff0000'}]:prefs}),onMessage:{addListener:f=>globalThis.boardMessage=f}}};});
  for(const file of ['work-calendar-core','board-core','control-core','active-board'])await page.addScriptTag({content:fs.readFileSync('src/'+file+'.js','utf8')});
  await page.locator('[data-jbp-risk]').waitFor();await page.getByRole('button',{name:'Риск: Просрочена'}).click();await page.locator('[data-jbp-tooltip]').waitFor();assert.ok((await page.locator('[data-jbp-tooltip] p').textContent()).includes('порог'));assert.equal(requests,1);
+ await page.keyboard.press('Escape');
+ const changeRules=rules=>page.evaluate(rules=>boardMessage({type:'controlRulesChanged',rules}),rules);
+ const rules=[{name:'Давно без правок',metric:'idleDays',op:'gte',value:0,color:'#ff0000'},
+  {name:'Без владельца',metric:'unassigned',op:'gte',value:1,color:'#ffa500'}];
+ await changeRules(rules);
+ const badge=page.locator('button.risk'),tip=page.locator('[data-jbp-tooltip]');
+ await badge.hover();await tip.waitFor();
+ assert.match(await tip.locator('p').innerText(),/Без владельца/);
+ await page.waitForTimeout(300);
+ assert.equal(requests,1,'Changing local criteria must reuse loaded fields');
+ assert.match(await badge.innerText(),/\+1/);
+ await page.screenshot({path:'test-output/risk-tooltip.png',clip:{x:0,y:0,width:400,height:215}});
+ await page.keyboard.press('Escape');await tip.waitFor({state:'detached'});
+ await page.mouse.move(900,600);
+ await page.setViewportSize({width:320,height:320});
+ await changeRules([{...rules[0],name:'X'.repeat(120)},...Array(8).fill(rules[1])]);
+ await badge.focus();await tip.waitFor();
+ assert.ok(await tip.locator('section').evaluate(n=>n.scrollWidth<=n.clientWidth&&n.getBoundingClientRect().bottom<=innerHeight));
+ await page.keyboard.press('Escape');
  await page.evaluate(()=>boardMessage({type:'controlRulesChanged',rules:[]}));await page.locator('[data-jbp-risk]').waitFor({state:'detached'});assert.equal(requests,1);assert.deepEqual(errors,[]);console.log('Board risk rules: configured highlight, explanation, no extra history requests and cleanup passed.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
